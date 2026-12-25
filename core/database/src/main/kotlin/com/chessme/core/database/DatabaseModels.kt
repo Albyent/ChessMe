@@ -199,7 +199,8 @@ data class MultiMoveDrill(
     val refutations: Map<String, String> = emptyMap(),
     val successBody: String,
     val arrows: List<LessonArrowSpec> = emptyList(),
-    val highlights: List<SquareHighlightSpec> = emptyList()
+    val highlights: List<SquareHighlightSpec> = emptyList(),
+    val acceptableUci: List<String> = emptyList()
 )
 
 @Serializable
@@ -210,7 +211,8 @@ data class SparringSpec(
     val botElo: Int,
     val objectiveType: String = "WIN_ADVANTAGE",
     val minUserMoves: Int = 4,
-    val targetCp: Int = 180
+    val targetCp: Int = 180,
+    val userSide: String? = null
 )
 
 @Serializable
@@ -248,7 +250,9 @@ data class PlacementQuestion(
     val fen: String,
     val prompt: String,
     val solutionUci: List<String>,
-    val explanation: String
+    val explanation: String,
+    val acceptableUci: List<String> = emptyList(),
+    val category: String = "Tactics"
 )
 
 @Serializable
@@ -259,7 +263,8 @@ data class TierExamItem(
     val prompt: String,
     val solutionUci: List<String>,
     val conceptReveal: String,
-    val linkedLessonId: String
+    val linkedLessonId: String,
+    val acceptableUci: List<String> = emptyList()
 )
 
 @Serializable

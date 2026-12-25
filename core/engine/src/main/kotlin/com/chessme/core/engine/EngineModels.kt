@@ -21,7 +21,11 @@ sealed interface EvalScore {
 
     fun toWhiteCp(sideToMove: Color): Int = when (val w = toWhitePov(sideToMove)) {
         is Centipawns -> w.cp.coerceIn(-10_000, 10_000)
-        is Mate -> if (w.moves > 0) 10_000 - w.moves * 10 else -10_000 - w.moves * 10
+        is Mate -> when {
+            w.moves > 0 -> 10_000 - w.moves * 10
+            w.moves < 0 -> -10_000 - w.moves * 10
+            else -> if (sideToMove == Color.WHITE) -10_000 else 10_000 // Mate(0): sideToMove is checkmated
+        }
     }
 
     fun formatWhitePov(sideToMove: Color): String = when (val w = toWhitePov(sideToMove)) {
@@ -29,7 +33,11 @@ sealed interface EvalScore {
             val pawns = w.cp / 100.0
             if (w.cp >= 0) "+%.1f".format(pawns) else "%.1f".format(pawns)
         }
-        is Mate -> if (w.moves > 0) "M${w.moves}" else "-M${-w.moves}"
+        is Mate -> when {
+            w.moves > 0 -> "M${w.moves}"
+            w.moves < 0 -> "-M${-w.moves}"
+            else -> if (sideToMove == Color.WHITE) "-M0" else "M0"
+        }
     }
 
     fun whiteWinProbability(sideToMove: Color): Double {

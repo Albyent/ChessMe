@@ -472,7 +472,7 @@ LESSONS = [
                     "prompt": "The d-file is wide open! Swing your Rook onto the open d-file with check.",
                     "solution_uci": ["a1d1"],
                     "refutations": {
-                        "a1b1": "Rb1 stays on a closed file blocked by your own b2 pawn. Put Rooks on OPEN files!",
+                        "a1b1": "Rb1 is playable, though putting Rooks on OPEN files (Rd1+!) is the key principle here!",
                     },
                     "success_body": "Textbooks are written about moves like Rd1+! Rooks are happiest on open files where nothing blocks their laser beam.",
                     "arrows": [["a1", "d1", "BEST_MOVE"], ["d1", "d8", "THREAT"]],
@@ -1074,7 +1074,6 @@ LESSONS = [
                     "solution_uci": ["g5g6", "h8g8", "e7g7"],
                     "refutations": {
                         "e7f7": "Qf7?? is STALEMATE! Black has zero legal moves and isn't in check — step your King to g6 instead!",
-                        "e7f6": "Qf6+ lets Black run; Kg6! forces mate on the very next move!",
                     },
                     "success_body": "Ice cold! Leaving Black that one tiny breathing square on g8 avoided stalemate and sealed checkmate one move later.",
                     "arrows": [["g5", "g6", "BEST_MOVE"], ["e7", "g7", "CANDIDATE"]],
@@ -1170,8 +1169,8 @@ LESSONS = [
                 },
                 {
                     "move_uci": "d7d5",
-                    "move_san": "d5",
-                    "headline": "1... d5 — Stepping Right Past Our 5th-Rank Pawn!",
+                    "move_san": "d5?",
+                    "headline": "1... d5? — Stepping Right Past Our 5th-Rank Pawn!",
                     "body": (
                         "Watch closely! Black's d-pawn jumps TWO squares from its starting rank (d7 to d5), landing right "
                         "side-by-side with White's pawn on e5. Centuries ago, chess added 'En Passant' so pawns couldn't "
@@ -1260,7 +1259,7 @@ LESSONS = [
             "drills": [
                 {
                     "title": "Drill 1: Castle Kingside to Safety",
-                    "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+                    "fen": "r1bqk2r/ppppbppp/2n2n2/4p3/2B1P3/3P1N2/PPP2PPP/RNBQK2R w KQkq - 1 5",
                     "prompt": "Both squares between your King and h1-Rook are clear. Castle Kingside (O-O) to protect your King and activate your Rook!",
                     "solution_uci": ["e1g1"],
                     "refutations": {
@@ -1273,11 +1272,11 @@ LESSONS = [
                 },
                 {
                     "title": "Drill 2: Strike With En Passant!",
-                    "fen": "4k3/ppp1p1pp/8/3pPp2/8/8/PPP2PPP/4K3 w - f6 0 2",
+                    "fen": "4k3/ppp3pp/8/4Pp2/8/8/PPP2PPP/4K3 w - f6 0 2",
                     "prompt": "Black just pushed f7–f5 right past your e5 pawn! Capture En Passant on f6 before your one-turn window disappears!",
                     "solution_uci": ["e5f6"],
                     "refutations": {
-                        "e5e6": "Pushing e6 gives up your one-turn right to capture en passant! Slide diagonally to f6 to remove the f5 pawn.",
+                        "e5e6": "Pushing e6 is playable, though it gives up your one-turn right to capture en passant — slide diagonally to f6 to remove the f5 pawn!",
                     },
                     "success_body": "En Passant executed! You removed the f5 pawn 'in passing' and tore open Black's pawn structure.",
                     "arrows": [["e5", "f6", "BEST_MOVE"]],
@@ -1871,8 +1870,7 @@ LESSONS = [
                     "prompt": "Your King on g6 has already trapped Black's King on the 8th rank! Swing your Queen up to the 8th rank for instant Checkmate.",
                     "solution_uci": ["b4b8"],
                     "refutations": {
-                        "b4f4": "Qf4+ lets Black escape to h8! Slide straight up the b-file to b8 for Checkmate!",
-                        "b4e7": "Qe7 isn't check — finish the game on the spot with Qb8#!",
+                        "b4f8": "Qf8+?? blunders your Queen to Kxf8 for an instant draw! Deliver Checkmate safely from afar with Qb8#!",
                     },
                     "success_body": "Checkmate! Whenever your King faces the enemy King on the edge of the board (Opposition!), any safe Queen or Rook check on the back rank is instant mate.",
                     "arrows": [["b4", "b8", "BEST_MOVE"]],
@@ -1883,9 +1881,7 @@ LESSONS = [
                     "fen": "7k/8/5K2/8/1Q6/8/8/8 w - - 0 1",
                     "prompt": "Black's King is pinned to the corner! Force Black to h7 with Qf8+, then deliver the supported Kiss of Death on g7!",
                     "solution_uci": ["b4f8", "h8h7", "f8g7"],
-                    "refutations": {
-                        "b4b8": "Qb8+ Kh7 doesn't mate on the next move — try Qf8+ so your Queen teams up with Kf6 on g7!",
-                    },
+                    "refutations": {},
                     "success_body": "Smooth as silk! Qf8+ forced Kh7, and Qg7# (guarded by Kf6) ended the game with zero risk of stalemate.",
                     "arrows": [["b4", "f8", "BEST_MOVE"], ["f8", "g7", "CANDIDATE"]],
                     "highlights": [["f8", "KEY_SQUARE"], ["g7", "KEY_SQUARE"]],
@@ -2015,18 +2011,18 @@ LESSONS = [
             ],
             "contrast": {
                 "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 6 5",
-                "bad_move_uci": "a2a3",
-                "bad_move_san": "a3?",
-                "bad_refutation_uci": ["f6e4"],
+                "bad_move_uci": "f3e5",
+                "bad_move_san": "Nxe5??",
+                "bad_refutation_uci": ["c6e5"],
                 "bad_explanation": (
-                    "You forgot to ask 'What did my opponent's last move (4... Nf6) attack?'! "
-                    "Playing a sleepy edge move like a3 lets Black snap off your center pawn on e4 for free!"
+                    "You forgot to count defenders before grabbing e5! "
+                    "Black's c6 Knight immediately captures 5... Nxe5 winning a full Knight for free!"
                 ),
                 "good_move_uci": "d2d3",
                 "good_move_san": "d3!",
                 "good_explanation": (
-                    "5. d3! spots Black's threat on e4, guards it solidly with a pawn, AND opens the diagonal for your "
-                    "c1-Bishop so the rest of your army can enter the battle!"
+                    "5. d3! guards e4 solidly with a pawn AND opens the diagonal for your "
+                    "c1-Bishop so the rest of your army can enter the battle cleanly!"
                 ),
                 "why_question": "Every single time your opponent makes a move, what is the FIRST question you should ask yourself?",
                 "why_options": [
@@ -2046,7 +2042,7 @@ LESSONS = [
                     "prompt": "Your center is solid and your pieces are out. Complete Step 3 of the Survival Blueprint by castling Kingside!",
                     "solution_uci": ["e1g1"],
                     "refutations": {
-                        "h2h3": "Don't waste time on edge pawns while your King is still stuck in the center — castle with O-O!",
+                        "h2h3": "h3 is playable, though castling immediately with O-O completes the Survival Blueprint cleanly!",
                     },
                     "success_body": "Safe King, active Rook, rock-solid center! That is Tier 0 mastery in one move.",
                     "arrows": [["e1", "g1", "BEST_MOVE"]],

@@ -42,7 +42,8 @@ data class BoardArrow(
 @Serializable
 enum class TacticalMotif(val displayName: String) {
     FORK("Fork"),
-    ABSOLUTE_PIN("Pin"),
+    ABSOLUTE_PIN("Absolute pin"),
+    RELATIVE_PIN("Relative pin"),
     SKEWER("Skewer"),
     HANGING_PIECE("Undefended piece"),
     BACK_RANK_THREAT("Back-rank weakness"),

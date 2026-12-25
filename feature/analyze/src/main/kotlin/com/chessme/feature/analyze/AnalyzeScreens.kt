@@ -711,7 +711,9 @@ fun GameReviewScreen(
                     onMoveAttempt = { move ->
                         if (retryMistakesMode && moveReport != null) {
                             val best = moveReport.bestMoveUci
-                            if (move.toUci() == best) {
+                            val afterMove = displayPos.makeMove(move)
+                            val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                            if (move.toUci() == best || isImmediateMate) {
                                 feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
                                 retryMissesOnCurrent = 0
                                 if (retryIdx + 1 < retryableMistakes.size) {

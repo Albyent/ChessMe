@@ -871,8 +871,10 @@ fun InteractiveLessonScreen(
                 if (step == 2) {
                     val uci = move.toUci()
                     val san = SanCodec.toSan(practicePosition, move)
-                    if (uci == lesson.practiceSolutionUci) {
-                        practicePosition = practicePosition.makeMove(move)
+                    val afterMove = practicePosition.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (uci == lesson.practiceSolutionUci || isImmediateMate) {
+                        practicePosition = afterMove
                         practiceLastMove = move.from to move.to
                         practiceSolved = true
                         showHintArrow = false

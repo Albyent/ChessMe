@@ -571,6 +571,7 @@ def ser_drill(d):
         "fen": d["fen"],
         "prompt": d["prompt"],
         "solutionUci": list(d["solution_uci"]),
+        "acceptableUci": list(d.get("acceptable_uci") or []),
         "refutations": dict(d.get("refutations") or {}),
         "successBody": d.get("success_body", ""),
         "arrows": ser_arrows(d.get("arrows")),
@@ -587,6 +588,7 @@ def ser_sparring(s):
         "objectiveType": s.get("objective_type", "WIN_ADVANTAGE"),
         "minUserMoves": int(s.get("min_user_moves", 4)),
         "targetCp": int(s.get("target_cp", 180)),
+        "userSide": s.get("user_side"),
     }
 
 
@@ -624,9 +626,11 @@ def ser_placement(q):
         "id": q["id"],
         "difficultyElo": int(q["difficulty_elo"]),
         "recommendedTier": int(q["recommended_tier"]),
+        "category": q.get("category", "Tactics"),
         "fen": q["fen"],
         "prompt": q["prompt"],
         "solutionUci": list(q["solution_uci"]),
+        "acceptableUci": list(q.get("acceptable_uci") or []),
         "explanation": q["explanation"],
     }
 
@@ -638,6 +642,7 @@ def ser_tier_exam(e):
         "fen": e["fen"],
         "prompt": e["prompt"],
         "solutionUci": list(e["solution_uci"]),
+        "acceptableUci": list(e.get("acceptable_uci") or []),
         "conceptReveal": e["concept_reveal"],
         "linkedLessonId": e["linked_lesson_id"],
     }
@@ -670,7 +675,7 @@ assert len(ALL_LESSONS) == 60, f"Expected 60 lessons, got {len(ALL_LESSONS)}"
 assert len({l["id"] for l in ALL_LESSONS}) == 60, "Duplicate lesson IDs!"
 assert len(ALL_CHAPTERS) == 52, f"Expected 52 opening chapters, got {len(ALL_CHAPTERS)}"
 assert len({c["id"] for c in ALL_CHAPTERS}) == 52, "Duplicate chapter IDs!"
-assert len(PLACEMENT_QUESTIONS) == 8, f"Expected 8 placement questions, got {len(PLACEMENT_QUESTIONS)}"
+assert len(PLACEMENT_QUESTIONS) == 16, f"Expected 16 placement questions, got {len(PLACEMENT_QUESTIONS)}"
 assert len(WOODPECKER_SETS) == 3, f"Expected 3 woodpecker sets, got {len(WOODPECKER_SETS)}"
 
 for ch in ALL_CHAPTERS:
@@ -708,7 +713,7 @@ try:
 finally:
     sf.close()
 
-print(f"Verified 100% FIDE-legal with Stockfish 19: 60 Masterclasses ({sum(len(l['masterclass']['drills']) for l in ALL_LESSONS)} drills), 52 Opening Chapters, 8 Placement, 48 Tier Exam items!")
+print(f"Verified 100% FIDE-legal with Stockfish 19: 60 Masterclasses ({sum(len(l['masterclass']['drills']) for l in ALL_LESSONS)} drills), 52 Opening Chapters, {len(PLACEMENT_QUESTIONS)} Placement, 48 Tier Exam items!")
 
 masterclass_payloads_by_id = {}
 for l in ALL_LESSONS:
@@ -851,6 +856,11 @@ verify_manifest = {
     ] + [
         {"id": ec[0], "pgn": ec[5]} for ec in EXTRA_COURSES
     ],
+    "course_drills": [
+        {"id": row[0], "drills": json.loads(row[1])}
+        for row in cur.execute("SELECT id, drill_lines_json FROM opening_courses").fetchall()
+    ],
+    "eco_pgns": [r[2] for r in eco_rows],
 }
 with open(os.path.join(CACHE, "content_verify.json"), "w", encoding="utf-8") as vf:
     json.dump(verify_manifest, vf)

@@ -73,16 +73,36 @@ class GameReviewEngine {
             val secondBestBefore = beforeCandidates.getOrNull(1)
             val bestAfter = afterCandidates.firstOrNull()
 
+            val posAfterLegalEmpty = posAfter.legalMoves().isEmpty()
+            val posAfterCheckmate = posAfterLegalEmpty && posAfter.isInCheck(posAfter.sideToMove)
+            val posAfterStalemate = posAfterLegalEmpty && !posAfter.isInCheck(posAfter.sideToMove)
+
             val whiteCpBefore = bestBefore?.whiteCp ?: 0
-            val whiteCpAfter = bestAfter?.whiteCp ?: 0
+            val whiteCpAfter = when {
+                posAfterCheckmate -> if (mover == Color.WHITE) 10_000 else -10_000
+                posAfterStalemate -> 0
+                else -> bestAfter?.whiteCp ?: 0
+            }
             val mateBeforeWhite = bestBefore?.mateInWhitePov
-            val mateAfterWhite = bestAfter?.mateInWhitePov
+            val mateAfterWhite = when {
+                posAfterCheckmate -> if (mover == Color.WHITE) 0 else 0
+                posAfterStalemate -> null
+                else -> bestAfter?.mateInWhitePov
+            }
 
             val mateBeforeMover = mateBeforeWhite?.let { if (mover == Color.WHITE) it else -it }
-            val mateAfterMover = mateAfterWhite?.let { if (mover == Color.WHITE) it else -it }
+            val mateAfterMover = when {
+                posAfterCheckmate -> 0 // Mover just delivered checkmate!
+                posAfterStalemate -> null
+                else -> mateAfterWhite?.let { if (mover == Color.WHITE) it else -it }
+            }
 
             val wpBefore = WinProbabilityModel.moverWinPercent(whiteCpBefore, mover)
-            val wpAfter = WinProbabilityModel.moverWinPercent(whiteCpAfter, mover)
+            val wpAfter = when {
+                posAfterCheckmate -> 100.0
+                posAfterStalemate -> 50.0
+                else -> WinProbabilityModel.moverWinPercent(whiteCpAfter, mover)
+            }
             val wpLoss = (wpBefore - wpAfter).coerceAtLeast(0.0)
             val accuracy = WinProbabilityModel.moveAccuracy(wpBefore, wpAfter)
 
@@ -104,7 +124,9 @@ class GameReviewEngine {
                 wpLoss = wpLoss,
                 secondBestWhiteCp = secondBestBefore?.whiteCp,
                 mover = mover,
-                isBook = openingName != null && wpLoss < 4.0
+                isBook = openingName != null && wpLoss < 4.0 && !posAfterCheckmate && !posAfterStalemate,
+                deliveredCheckmate = posAfterCheckmate,
+                missedForcedMate = mateBeforeMover != null && mateBeforeMover > 0 && !posAfterCheckmate && (mateAfterMover == null || mateAfterMover <= 0)
             )
 
             val tactics = TacticalMotifDetector.analyzeMove(
@@ -190,23 +212,32 @@ class GameReviewEngine {
         wpLoss: Double,
         secondBestWhiteCp: Int?,
         mover: Color,
-        isBook: Boolean
+        isBook: Boolean,
+        deliveredCheckmate: Boolean = false,
+        missedForcedMate: Boolean = false
     ): MoveClassification {
+        if (deliveredCheckmate) return MoveClassification.BEST
         if (isBook) return MoveClassification.BOOK
 
         val isTopMove = bestMoveUci != null && playedUci == bestMoveUci
+        val playedMoveObj = posBefore.findLegalUciMove(playedUci)
         val materialBefore = posBefore.materialBalance() * (if (mover == Color.WHITE) 1 else -1)
         val materialAfter = posAfter.materialBalance() * (if (mover == Color.WHITE) 1 else -1)
         val isSacrifice = (materialAfter <= materialBefore - 2) ||
-            posAfter.isSquareAttacked(posBefore.findLegalUciMove(playedUci)!!.to, mover.opposite) &&
-            (posAfter.pieceAt(posBefore.findLegalUciMove(playedUci)!!.to)?.type?.materialValue ?: 0) >= 3
+            (playedMoveObj != null &&
+                posAfter.isSquareAttacked(playedMoveObj.to, mover.opposite) &&
+                (posAfter.pieceAt(playedMoveObj.to)?.type?.materialValue ?: 0) >= 3)
 
         if (isTopMove) {
             val secondWp = secondBestWhiteCp?.let { WinProbabilityModel.moverWinPercent(it, mover) }
-            val uniquenessGap = if (secondWp != null) wpAfter - secondWp else 0.0
+            val uniquenessGap = if (secondWp != null) wpBefore - secondWp else 0.0
             if (isSacrifice && wpAfter >= 60.0 && uniquenessGap >= 12.0) return MoveClassification.BRILLIANT
             if (uniquenessGap >= 15.0 && wpAfter >= 45.0) return MoveClassification.GREAT
             return MoveClassification.BEST
+        }
+
+        if (missedForcedMate) {
+            return if (wpAfter <= 65.0) MoveClassification.BLUNDER else MoveClassification.MISSED_WIN
         }
 
         if (wpBefore >= 82.0 && wpAfter <= 60.0) return MoveClassification.MISSED_WIN

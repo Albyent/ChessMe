@@ -583,7 +583,7 @@ class UserJournalRepository(context: Context) {
                     bestPuzzleStreak = c.getInt(4),
                     dailyStreakDays = c.getInt(5),
                     totalXp = c.getInt(6),
-                    openingsMasteryPct = ((completedChapters * 100) / 51).coerceIn(0, 100),
+                    openingsMasteryPct = ((completedChapters * 100) / 52).coerceIn(0, 100),
                     tacticsMasteryPct = tierPct(setOf(1, 2)),
                     middlegameMasteryPct = tierPct(setOf(3, 4)),
                     endgameMasteryPct = tierPct(setOf(5)),

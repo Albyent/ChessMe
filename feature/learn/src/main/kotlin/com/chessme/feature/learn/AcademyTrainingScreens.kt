@@ -77,6 +77,10 @@ import com.chessme.core.designsystem.theme.ChessMeTypography
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -277,7 +281,7 @@ private val CLEAN_THREAT_SCENARIOS = listOf(
     ThreatScenario("rnbqk2r/ppp2ppp/3p1n2/2b1p3/2B1P3/2NP4/PPP2PPP/R1BQK1NR w KQkq - 0 5", "Loose Pieces Drop Off! Tap the Black minor piece that has ZERO defenders right now.", "c5", "Black's c5 bishop is completely undefended — always scan for undefended enemy pieces to create forks and double attacks."),
     ThreatScenario("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 b kq - 0 5", "Prophylaxis scan: tap the square where Black's c8 bishop wants to pin White's f3 knight.", "g4", "...Bg4 pins your knight to your queen. Playing h3 stops it before it happens."),
     ThreatScenario("r2qkb1r/ppp2ppp/2n1bn2/3pp3/4P3/2N2N2/PPPPBPPP/R1BQK2R w KQkq - 0 6", "Tap the central pawn currently attacked TWICE by Black and defended ONLY ONCE by White.", "e4", "d5 and f6 both attack e4, while only your c3 knight defends it! Counting attackers vs. defenders saves pawns every game."),
-    ThreatScenario("3r2k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 1", "Back-rank scan: tap the square Black's king is trapped behind — the mating target!", "d8", "Black's king on g8 has zero escape squares (no luft), so d8 is critically overloaded.")
+    ThreatScenario("3r2k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 1", "Back-rank scan: tap the square Black's king is trapped behind — the mating target!", "d8", "Black's king on g8 has zero escape squares (no luft), so 1. Qxd8# delivers instant checkmate on d8!")
 )
 
 @Composable
@@ -363,9 +367,9 @@ private fun ThreatScannerDrill(
 private data class KnightPuzzle(val startSq: String, val targetSq: String, val parHops: Int, val blockedSq: String?)
 private val KNIGHT_PUZZLES = listOf(
     KnightPuzzle("b1", "e5", 3, "c3"),
-    KnightPuzzle("g1", "d6", 3, "f3"),
+    KnightPuzzle("g1", "d6", 4, "f3"),
     KnightPuzzle("a1", "e4", 3, "c2"),
-    KnightPuzzle("h1", "d5", 3, "f2"),
+    KnightPuzzle("h1", "d5", 4, "f2"),
     KnightPuzzle("c3", "g7", 4, "e4")
 )
 
@@ -424,7 +428,9 @@ private fun KnightPathDrill(
         coordinatesMode = preferences.coordinatesMode,
         squareHighlights = highlights,
         onSquareTapped = { tapped ->
-            if (solved || tapped == blockedSq) {
+            val kingA8 = Square.fromAlgebraic("a8")!!
+            val kingH8 = Square.fromAlgebraic("h8")!!
+            if (solved || tapped == blockedSq || tapped == kingA8 || tapped == kingH8) {
                 feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
                 return@ChessBoard
             }
@@ -480,14 +486,14 @@ private val MENTAL_CALC_EXERCISES = listOf(
         "After 4. Qf3+, the White queen attacks both the f7 king AND the d5 knight — classic Fried Liver visualization!"
     ),
     MentalCalcExercise(
-        "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
-        "Visualize: 1. Qb8 Rxb8 2. Re8+",
-        "After Black's rook leaves d8 to take your queen on b8, tap the square where your rook delivers checkmate!",
-        "e8",
-        "Deflection visualized 2 moves ahead: 1. Qb8 Rxb8 2. Re8+ Rxe8 is impossible because the rook is now on b8 — mate on e8!"
+        "3r2k1/5ppp/8/8/3q4/8/2Q2PPP/3R2K1 w - - 0 1",
+        "Visualize: 1. Rxd4 Rxd4 2. Qc8+ Rd8 3. Qxd8#",
+        "After 1. Rxd4!! deflects Black's rook off the 8th rank and 2. Qc8+ Rd8, tap the exact square where your Queen delivers checkmate!",
+        "d8",
+        "Deflection visualized 3 moves ahead: 1. Rxd4!! pulls Black's overloaded rook off the 8th rank, forcing 2. Qc8+ Rd8 3. Qxd8#!"
     ),
     MentalCalcExercise(
-        "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 4 4",
+        "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
         "Visualize: 1. Nxe5 Nxe5 2. d4",
         "After 2. d4, your pawn forks TWO Black pieces — tap the square of the Black bishop being forked!",
         "c5",
@@ -569,7 +575,61 @@ private fun MentalCalcDrill(
 }
 
 /**
- * 2. PLACEMENT DIAGNOSTIC (8 escalating positions -> recommends exact starting Tier 0..5 & Elo)
+ * Difficulty-weighted regularized logistic MLE Elo estimator over multi-domain placement questions.
+ * Returns (estimatedElo, confidenceMarginElo, recommendedTier).
+ */
+internal data class PlacementEstimate(
+    val estimatedElo: Int,
+    val confidenceMargin: Int,
+    val recommendedTier: Int
+)
+
+internal fun estimatePlacementElo(
+    outcomes: List<Pair<Int, Boolean>>
+): PlacementEstimate {
+    if (outcomes.isEmpty()) return PlacementEstimate(600, 150, 0)
+    val priorMean = 1050.0
+    val priorSigma = 520.0
+    val k = ln(10.0) / 400.0
+
+    var bestR = 1050.0
+    var bestLogLik = Double.NEGATIVE_INFINITY
+    var r = 400.0
+    while (r <= 2100.0) {
+        val priorTerm = -0.5 * ((r - priorMean) / priorSigma).pow(2)
+        var ll = priorTerm
+        for ((diff, passed) in outcomes) {
+            val p = (1.0 / (1.0 + 10.0.pow((diff - r) / 400.0))).coerceIn(1e-6, 1.0 - 1e-6)
+            ll += if (passed) ln(p) else ln(1.0 - p)
+        }
+        if (ll > bestLogLik) {
+            bestLogLik = ll
+            bestR = r
+        }
+        r += 10.0
+    }
+
+    // Fisher Information for realistic +/- Elo confidence band
+    var fisher = 1.0 / (priorSigma * priorSigma)
+    for ((diff, _) in outcomes) {
+        val p = 1.0 / (1.0 + 10.0.pow((diff - bestR) / 400.0))
+        fisher += k * k * p * (1.0 - p)
+    }
+    val se = (1.0 / sqrt(fisher)).roundToInt().coerceIn(70, 220)
+    val elo = bestR.roundToInt().coerceIn(450, 2050)
+    val recTier = when {
+        elo < 650 -> 0
+        elo < 950 -> 1
+        elo < 1350 -> 2
+        elo < 1650 -> 3
+        elo < 1900 -> 4
+        else -> 5
+    }
+    return PlacementEstimate(elo, se, recTier)
+}
+
+/**
+ * 2. PLACEMENT DIAGNOSTIC (16 Stockfish-verified Multi-Domain positions -> Logistic MLE Elo & Tier 0..5)
  */
 @Composable
 fun PlacementDiagnosticScreen(
@@ -583,8 +643,7 @@ fun PlacementDiagnosticScreen(
     val palette = LocalChessMePalette.current
     val questions = remember { contentRepo.getPlacementQuestions() }
     var qIdx by remember { mutableIntStateOf(0) }
-    var correctCount by remember { mutableIntStateOf(0) }
-    var highestPassedTier by remember { mutableIntStateOf(0) }
+    var resultsByIndex by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
     var finished by remember { mutableStateOf(false) }
 
     val q = questions.getOrNull(qIdx)
@@ -626,27 +685,41 @@ fun PlacementDiagnosticScreen(
         }
 
         if (finished || q == null) {
-            val recTier = when {
-                correctCount <= 1 -> 0
-                correctCount <= 3 -> 1
-                correctCount <= 5 -> 2
-                correctCount == 6 -> 3
-                correctCount == 7 -> 4
-                else -> 5
+            val outcomes = questions.mapIndexed { idx, pq -> pq.difficultyElo to (resultsByIndex[idx] == true) }
+            val est = estimatePlacementElo(outcomes)
+            val correctCount = resultsByIndex.values.count { it }
+            val domainOrder = listOf("Tactics", "Openings", "Strategy", "Endgames")
+            val domainScores = domainOrder.mapNotNull { dom ->
+                val domQs = questions.mapIndexedNotNull { idx, pq -> if (pq.category == dom) idx else null }
+                if (domQs.isEmpty()) null else Triple(dom, domQs.count { resultsByIndex[it] == true }, domQs.size)
             }
-            val estElo = (450 + correctCount * 190).coerceIn(450, 2000)
             HairlineCard(modifier = Modifier.padding(top = 12.dp, bottom = 16.dp), accentBorder = palette.accent) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Diagnostic complete", style = ChessMeTypography.headlineLarge, color = palette.primaryText)
-                    Text("Score: $correctCount / ${questions.size} · Est. ${estElo} Elo", style = ChessMeTypography.monoMedium, color = palette.accent)
                     Text(
-                        "Recommended starting point: Tier $recTier (${tierLabel(recTier)}). All 6 Tiers remain open anytime, and your Learn hub Roadmap is now tuned to your level.",
+                        "Score: $correctCount / ${questions.size} · Est. ${est.estimatedElo} ± ${est.confidenceMargin} Elo",
+                        style = ChessMeTypography.monoMedium,
+                        color = palette.accent
+                    )
+                    if (domainScores.isNotEmpty()) {
+                        HairlineDivider()
+                        Text("4-Pillar Skill Breakdown", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                        domainScores.forEach { (dom, got, total) ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(dom, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                                Text("$got / $total", style = ChessMeTypography.monoSmall, color = if (got * 2 >= total) palette.positive else palette.accent)
+                            }
+                        }
+                        HairlineDivider()
+                    }
+                    Text(
+                        "Recommended starting point: Tier ${est.recommendedTier} (${tierLabel(est.recommendedTier)}). All 6 Tiers remain open anytime, and your Learn hub Roadmap is now tuned to your level.",
                         style = ChessMeTypography.bodyMedium,
                         color = palette.secondaryText
                     )
                     ChessMePrimaryButton(
-                        text = "Start Tier $recTier Masterclasses →",
-                        onClick = { onStartRecommendedTier(recTier) }
+                        text = "Start Tier ${est.recommendedTier} Masterclasses →",
+                        onClick = { onStartRecommendedTier(est.recommendedTier) }
                     )
                 }
             }
@@ -658,7 +731,7 @@ fun PlacementDiagnosticScreen(
                 trackColor = palette.raisedSurface
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Text("Est. ${q.difficultyElo} Elo check", style = ChessMeTypography.monoSmall, color = palette.accent)
+            Text("Est. ${q.difficultyElo} Elo · ${q.category}", style = ChessMeTypography.monoSmall, color = palette.accent)
             Text(q.prompt, style = ChessMeTypography.titleMedium, color = palette.primaryText, modifier = Modifier.padding(bottom = 10.dp))
 
             ChessBoard(
@@ -671,23 +744,25 @@ fun PlacementDiagnosticScreen(
                 coordinatesMode = preferences.coordinatesMode,
                 lastMove = lastMove,
                 onMoveAttempt = { move ->
+                    val uci = move.toUci()
                     val expected = q.solutionUci.getOrNull(stepIdx)
                     val afterMove = pos.makeMove(move)
                     val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                    if (move.toUci() == expected || isImmediateMate) {
+                    val isAcceptedAlt = stepIdx == 0 && uci in q.acceptableUci
+                    if (uci == expected || isImmediateMate || isAcceptedAlt) {
                         pos = afterMove
                         lastMove = move.from to move.to
                         stepIdx++
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (isImmediateMate || stepIdx >= q.solutionUci.size) {
+                        if (isImmediateMate || isAcceptedAlt || stepIdx >= q.solutionUci.size) {
                             answered = true
                             gotRight = true
-                            correctCount++
-                            highestPassedTier = maxOf(highestPassedTier, q.recommendedTier)
+                            resultsByIndex = resultsByIndex + (qIdx to true)
                         }
                     } else {
                         answered = true
                         gotRight = false
+                        resultsByIndex = resultsByIndex + (qIdx to false)
                         feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
                     }
                 }
@@ -714,22 +789,15 @@ fun PlacementDiagnosticScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             ChessMePrimaryButton(
-                text = if (qIdx + 1 < questions.size) "Next position →" else "Calculate my Tier",
+                text = if (qIdx + 1 < questions.size) "Next position →" else "Calculate my Elo & Tier",
                 enabled = answered,
                 onClick = {
                     if (qIdx + 1 < questions.size) {
                         qIdx++
                     } else {
-                        val recTier = when {
-                            correctCount <= 1 -> 0
-                            correctCount <= 3 -> 1
-                            correctCount <= 5 -> 2
-                            correctCount == 6 -> 3
-                            correctCount == 7 -> 4
-                            else -> 5
-                        }
-                        val estElo = (450 + correctCount * 190).coerceIn(450, 2000)
-                        journalRepo.savePlacementResult(recTier, estElo)
+                        val outcomes = questions.mapIndexed { idx, pq -> pq.difficultyElo to (resultsByIndex[idx] == true) }
+                        val est = estimatePlacementElo(outcomes)
+                        journalRepo.savePlacementResult(est.recommendedTier, est.estimatedElo)
                         finished = true
                     }
                 },
@@ -860,15 +928,17 @@ fun TierExamScreen(
                 coordinatesMode = preferences.coordinatesMode,
                 lastMove = lastMove,
                 onMoveAttempt = { move ->
+                    val uci = move.toUci()
                     val expected = item.solutionUci.getOrNull(stepIdx)
                     val afterMove = pos.makeMove(move)
                     val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                    if (move.toUci() == expected || isImmediateMate) {
+                    val isAcceptedAlt = stepIdx == 0 && uci in item.acceptableUci
+                    if (uci == expected || isImmediateMate || isAcceptedAlt) {
                         pos = afterMove
                         lastMove = move.from to move.to
                         stepIdx++
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (isImmediateMate || stepIdx >= item.solutionUci.size) {
+                        if (isImmediateMate || isAcceptedAlt || stepIdx >= item.solutionUci.size) {
                             answered = true
                             gotRight = true
                             score++

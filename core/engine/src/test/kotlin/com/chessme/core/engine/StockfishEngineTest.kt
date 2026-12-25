@@ -32,6 +32,22 @@ class StockfishEngineTest {
         val selector = HumanizedBotMoveSelector(engine)
         val botMove = selector.chooseMove(Position.INITIAL, BotCatalog.byId("clara"), plyCount = 1)
         assertNotNull(botMove)
+
+        // Terminal checkmate position must return exact Mate(0) and +10_000 White POV (never empty lines -> 0cp!)
+        val checkmatedBlackFen = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4"
+        val cmRes = engine.analyzeOnce(checkmatedBlackFen, EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 200L))
+        assertTrue("Expected non-empty terminal line on checkmate", cmRes.lines.isNotEmpty())
+        assertEquals(EvalScore.Mate(0), cmRes.lines[0].score)
+        assertEquals(10_000, cmRes.lines[0].score.toWhiteCp(com.chessme.core.chess.Color.BLACK))
+        assertEquals("M0", cmRes.lines[0].score.formatWhitePov(com.chessme.core.chess.Color.BLACK))
+
+        // Terminal stalemate position must return exact Centipawns(0)
+        val stalemateFen = "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"
+        val smRes = engine.analyzeOnce(stalemateFen, EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 200L))
+        assertTrue("Expected non-empty terminal line on stalemate", smRes.lines.isNotEmpty())
+        assertEquals(EvalScore.Centipawns(0), smRes.lines[0].score)
+        assertEquals(0, smRes.lines[0].score.toWhiteCp(com.chessme.core.chess.Color.BLACK))
+
         engine.close()
     }
 }

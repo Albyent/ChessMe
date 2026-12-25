@@ -67,4 +67,70 @@ class CoachEngineTest {
         assertEquals(100.0, WinProbabilityModel.moveAccuracy(60.0, 60.0), 0.01)
         assertTrue(WinProbabilityModel.moveAccuracy(70.0, 30.0) < 20.0)
     }
+
+    @Test
+    fun checkmateNeverTriggersMissedMateAndIsPraisedCleanly() {
+        // Scholar's mate: Qxf7#
+        val fen = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+        val posBefore = Position.fromFen(fen).getOrThrow()
+        val move = SanCodec.parseSan(posBefore, "Qxf7#")!!
+        val posAfter = posBefore.makeMove(move)
+        assertTrue(posAfter.isInCheck(posAfter.sideToMove) && posAfter.legalMoves().isEmpty())
+
+        val tactics = TacticalMotifDetector.analyzeMove(
+            posBefore = posBefore,
+            playedMove = move,
+            posAfter = posAfter,
+            classification = MoveClassification.BEST,
+            bestMoveUci = move.toUci(),
+            mateBeforeMover = 1,
+            mateAfterMover = 0
+        )
+        assertTrue("Checkmate must NEVER trigger MISSED_MATE!", TacticalMotif.MISSED_MATE !in tactics.motifs)
+    }
+
+    @Test
+    fun blunderWhileCastlingNeverPraisesKingSafety() {
+        // White castles while leaving a piece hanging — classification is BLUNDER
+        val fen = "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4"
+        val posBefore = Position.fromFen(fen).getOrThrow()
+        val move = SanCodec.parseSan(posBefore, "O-O")!!
+        val posAfter = posBefore.makeMove(move)
+
+        val tactics = TacticalMotifDetector.analyzeMove(
+            posBefore = posBefore,
+            playedMove = move,
+            posAfter = posAfter,
+            classification = MoveClassification.BLUNDER,
+            bestMoveUci = "d2d3",
+            mateBeforeMover = null,
+            mateAfterMover = null
+        )
+        val (text, _) = CoachExplanationGenerator.generate(
+            posBefore, move, "O-O", MoveClassification.BLUNDER, "d3", tactics
+        )
+        assertTrue("Blunder must NOT praise castling! Got: $text", !text.contains("tucks your king safely", ignoreCase = true))
+        assertTrue("Blunder should recommend better move d3! Got: $text", text.contains("d3"))
+    }
+
+    @Test
+    fun distinguishesRelativePinFromAbsolutePin() {
+        // Bg5 pins Black f6 knight to d8 queen (RELATIVE pin, not king!)
+        val fen = "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7"
+        val posBefore = Position.fromFen(fen).getOrThrow()
+        val move = SanCodec.parseSan(posBefore, "Bg5")!!
+        val posAfter = posBefore.makeMove(move)
+
+        val tactics = TacticalMotifDetector.analyzeMove(
+            posBefore = posBefore,
+            playedMove = move,
+            posAfter = posAfter,
+            classification = MoveClassification.BEST,
+            bestMoveUci = move.toUci(),
+            mateBeforeMover = null,
+            mateAfterMover = null
+        )
+        assertTrue("Expected RELATIVE_PIN, got ${tactics.motifs}", TacticalMotif.RELATIVE_PIN in tactics.motifs)
+        assertTrue("Should NOT emit ABSOLUTE_PIN for a Queen pin!", TacticalMotif.ABSOLUTE_PIN !in tactics.motifs)
+    }
 }

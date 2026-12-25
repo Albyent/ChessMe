@@ -1,5 +1,6 @@
 package com.chessme.core.engine
 
+import com.chessme.core.chess.Position
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -128,8 +129,25 @@ class StockfishProcessEngine(
         }
     }
 
+    private fun terminalAnalysisOrNull(fen: String): EngineAnalysis? {
+        val pos = Position.fromFen(fen).getOrNull() ?: return null
+        if (pos.legalMoves().isNotEmpty()) return null
+        val score = if (pos.isInCheck(pos.sideToMove)) EvalScore.Mate(0) else EvalScore.Centipawns(0)
+        return EngineAnalysis(
+            fen = fen,
+            depth = 0,
+            lines = listOf(PvLine(multiPvIndex = 1, depth = 0, score = score, pvUci = emptyList(), nodes = 0L)),
+            bestMoveUci = null
+        )
+    }
+
     override fun analyzeStream(fen: String, config: EngineSearchConfig): Flow<EngineAnalysis> = callbackFlow {
         val searchJob = launch(Dispatchers.IO) {
+            terminalAnalysisOrNull(fen)?.let { terminal ->
+                send(terminal)
+                close()
+                return@launch
+            }
             val started = ensureStarted()
             if (!started) {
                 fallback.analyzeStream(fen, config).collect { send(it) }
@@ -212,6 +230,7 @@ class StockfishProcessEngine(
 
     override suspend fun analyzeOnce(fen: String, config: EngineSearchConfig): EngineAnalysis =
         withContext(Dispatchers.IO) {
+            terminalAnalysisOrNull(fen)?.let { return@withContext it }
             if (!ensureStarted()) {
                 return@withContext fallback.analyzeOnce(fen, config)
             }

@@ -745,25 +745,35 @@ fun ActiveMatchScreen(
             val posBefore = game.currentPosition
             val san = SanCodec.toSan(posBefore, move)
             val posAfter = posBefore.makeMove(move)
+            val afterLegalEmpty = posAfter.legalMoves().isEmpty()
+            // Never block a move that delivers immediate checkmate!
+            if (afterLegalEmpty && posAfter.isInCheck(posAfter.sideToMove)) {
+                commitPlayerMove(move)
+                return
+            }
             val snapHash = posBefore.zobristHash
             guardChecking = true
             scope.launch {
                 try {
                     val beforeEval = engine.analyzeOnce(posBefore.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 130L))
-                    val afterEval = engine.analyzeOnce(posAfter.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 130L))
+                    val isStalemate = afterLegalEmpty && !posAfter.isInCheck(posAfter.sideToMove)
+                    val afterEval = if (isStalemate) null else engine.analyzeOnce(posAfter.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 130L))
                     if (game.currentPosition.zobristHash != snapHash) return@launch
                     val cpBefore = beforeEval.primaryLine?.score?.toWhiteCp(posBefore.sideToMove) ?: evalWhiteCp
-                    val cpAfter = afterEval.primaryLine?.score?.toWhiteCp(posAfter.sideToMove) ?: cpBefore
+                    val cpAfter = if (isStalemate) 0 else (afterEval?.primaryLine?.score?.toWhiteCp(posAfter.sideToMove) ?: cpBefore)
                     val moverSign = if (posBefore.sideToMove == ChessColor.WHITE) 1 else -1
                     val cpLoss = (cpBefore - cpAfter) * moverSign
-                    if (cpLoss >= 250) {
-                        val oppReply = afterEval.bestMoveUci?.let { posAfter.findLegalUciMove(it) }
+                    val wpBefore = WinProbabilityModel.moverWinPercent(cpBefore, posBefore.sideToMove)
+                    val wpAfter = WinProbabilityModel.moverWinPercent(cpAfter, posBefore.sideToMove)
+                    val wpDrop = wpBefore - wpAfter
+                    if (cpLoss >= 250 && wpDrop >= 18.0) {
+                        val oppReply = afterEval?.bestMoveUci?.let { posAfter.findLegalUciMove(it) }
                         val oppSan = oppReply?.let { SanCodec.toSan(posAfter, it) }
                         pendingBlunderMove = move
-                        pendingBlunderMessage = if (oppSan != null) {
-                            "Blunder Guard: $san lets your opponent punish you with $oppSan! Pause and scan Checks, Captures & Threats."
-                        } else {
-                            "Blunder Guard: $san drops significant material or safety. Pause and check all threats first."
+                        pendingBlunderMessage = when {
+                            isStalemate -> "Blunder Guard: $san causes STALEMATE, throwing away a winning position into a draw! Leave the enemy king a legal square or deliver checkmate."
+                            oppSan != null -> "Blunder Guard: $san lets your opponent punish you with $oppSan! Pause and scan Checks, Captures & Threats."
+                            else -> "Blunder Guard: $san drops significant material or safety. Pause and check all threats first."
                         }
                         hintArrows = if (oppReply != null) {
                             listOf(BoardArrow(oppReply.from.index, oppReply.to.index, ArrowKind.THREAT))

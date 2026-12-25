@@ -216,7 +216,13 @@ internal fun MasterclassPlayerScreen(
 
     // --- STAGE 4: Objective-Verified Thematic Sparring ---
     val sparringStart = remember(lesson.id) { Position.fromFen(mc.sparring.fen).getOrDefault(Position.INITIAL) }
-    val sparringUserSide = remember(lesson.id) { sparringStart.sideToMove }
+    val sparringUserSide = remember(lesson.id) {
+        when (mc.sparring.userSide?.lowercase()) {
+            "white" -> ChessColor.WHITE
+            "black" -> ChessColor.BLACK
+            else -> sparringStart.sideToMove
+        }
+    }
     var sparringGame by remember(lesson.id) { mutableStateOf(ChessGame(sparringStart)) }
     var sparringUserMoves by remember(lesson.id) { mutableIntStateOf(0) }
     var botThinking by remember(lesson.id) { mutableStateOf(false) }
@@ -467,14 +473,15 @@ internal fun MasterclassPlayerScreen(
                     val expected = curDrill.solutionUci.getOrNull(drillMoveStep)
                     val afterMove = drillPos.makeMove(move)
                     val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                    if (uci == expected || isImmediateMate) {
+                    val isAcceptedAlt = drillMoveStep == 0 && uci in curDrill.acceptableUci
+                    if (uci == expected || isImmediateMate || isAcceptedAlt) {
                         drillPos = afterMove
                         drillLastMove = move.from to move.to
                         drillMoveStep++
                         drillShowHint = false
                         drillRefutationArrow = emptyList()
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (isImmediateMate || drillMoveStep >= curDrill.solutionUci.size) {
+                        if (isImmediateMate || isAcceptedAlt || drillMoveStep >= curDrill.solutionUci.size) {
                             drillSolved = true
                             drillFeedback = curDrill.successBody
                             if (drillIdx == mc.drills.lastIndex) allDrillsDone = true
@@ -489,18 +496,22 @@ internal fun MasterclassPlayerScreen(
                             drillRefutationArrow = emptyList()
                         } else {
                             val posAfterWrong = drillPos.makeMove(move)
+                            val moverSide = drillPos.sideToMove
                             drillFeedback = "Checking $san with Stockfish..."
                             scope.launch {
                                 val res = engine.analyzeOnce(posAfterWrong.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 180L))
                                 val repMove = res.bestMoveUci?.let { posAfterWrong.findLegalUciMove(it) }
                                 val repSan = repMove?.let { SanCodec.toSan(posAfterWrong, it) }
-                                drillRefutationArrow = if (repMove != null) {
+                                val cpMover = res.primaryLine?.score?.toWhiteCp(posAfterWrong.sideToMove)?.let { wcp ->
+                                    if (moverSide == ChessColor.WHITE) wcp else -wcp
+                                } ?: 0
+                                drillRefutationArrow = if (repMove != null && cpMover < 150) {
                                     listOf(BoardArrow(repMove.from.index, repMove.to.index, ArrowKind.THREAT))
                                 } else emptyList()
-                                drillFeedback = if (repSan != null) {
-                                    "$san allows $repSan (shown in amber/red). Look for the forcing idea that fulfills the principle!"
-                                } else {
-                                    "$san doesn't solve the position — scan Checks, Captures & Threats again."
+                                drillFeedback = when {
+                                    cpMover >= 150 -> "$san is playable, though there's an even stronger thematic move here. Look for the lesson's key principle!"
+                                    repSan != null -> "$san allows $repSan (shown in amber/red). Look for the forcing idea that fulfills the principle!"
+                                    else -> "$san doesn't solve the position — scan Checks, Captures & Threats again."
                                 }
                             }
                         }

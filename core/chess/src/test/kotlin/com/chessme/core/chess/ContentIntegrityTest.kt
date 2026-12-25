@@ -58,6 +58,7 @@ class ContentIntegrityTest {
         val fen: String,
         val prompt: String,
         val solutionUci: List<String>,
+        val acceptableUci: List<String> = emptyList(),
         val refutations: Map<String, String> = emptyMap(),
         val successBody: String = "",
         val arrows: List<ArrowDto> = emptyList(),
@@ -109,11 +110,19 @@ class ContentIntegrityTest {
     data class ExamItemDto(
         val id: String,
         val fen: String,
-        val solutionUci: List<String>
+        val solutionUci: List<String>,
+        val acceptableUci: List<String> = emptyList(),
+        val category: String = ""
     )
 
     @Serializable
     data class CourseCheck(val id: String, val pgn: String)
+
+    @Serializable
+    data class CourseDrillLineDto(val name: String = "", val pgn: String)
+
+    @Serializable
+    data class CourseDrillCheck(val id: String, val drills: List<CourseDrillLineDto> = emptyList())
 
     @Serializable
     data class VerifyManifest(
@@ -121,7 +130,9 @@ class ContentIntegrityTest {
         val opening_chapters: List<OpeningChapterDto>,
         val placement_questions: List<ExamItemDto>,
         val tier_exams: List<ExamItemDto>,
-        val course_lines: List<CourseCheck>
+        val course_lines: List<CourseCheck>,
+        val course_drills: List<CourseDrillCheck> = emptyList(),
+        val eco_pgns: List<String> = emptyList()
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -175,6 +186,11 @@ class ContentIntegrityTest {
             }
             verifyLine("$ctx drill $dIdx", drill.fen, drill.solutionUci, errors)
             val startPos = Position.fromFen(drill.fen).getOrNull() ?: continue
+            for (altUci in drill.acceptableUci) {
+                if (startPos.findLegalUciMove(altUci) == null) {
+                    errors.add("$ctx drill $dIdx illegal acceptableUci '$altUci' in ${drill.fen}")
+                }
+            }
             for (refUci in drill.refutations.keys) {
                 if (startPos.findLegalUciMove(refUci) == null) {
                     errors.add("$ctx drill $dIdx illegal refutation '$refUci' in ${drill.fen}")
@@ -225,20 +241,48 @@ class ContentIntegrityTest {
             }
         }
 
-        // 3. 8 Placement Diagnostic Questions + 48 Blind Mixed Tier Exam Items
-        assertEquals("Expected 8 Placement Questions", 8, manifest.placement_questions.size)
+        // 3. 16 Placement Diagnostic Questions (4 per domain) + 48 Blind Mixed Tier Exam Items
+        assertEquals("Expected 16 Placement Questions", 16, manifest.placement_questions.size)
+        val domainCounts = manifest.placement_questions.groupingBy { it.category }.eachCount()
+        assertEquals("Expected 4 Tactics placement questions", 4, domainCounts["Tactics"])
+        assertEquals("Expected 4 Openings placement questions", 4, domainCounts["Openings"])
+        assertEquals("Expected 4 Strategy placement questions", 4, domainCounts["Strategy"])
+        assertEquals("Expected 4 Endgames placement questions", 4, domainCounts["Endgames"])
         assertEquals("Expected 48 Tier Exam Items", 48, manifest.tier_exams.size)
         for (q in manifest.placement_questions + manifest.tier_exams) {
             verifyLine("Exam ${q.id}", q.fen, q.solutionUci, errors)
+            val qPos = Position.fromFen(q.fen).getOrNull()
+            if (qPos != null) {
+                for (alt in q.acceptableUci) {
+                    if (qPos.findLegalUciMove(alt) == null) {
+                        errors.add("Exam ${q.id} illegal acceptableUci '$alt' in ${q.fen}")
+                    }
+                }
+            }
         }
 
-        assertTrue("v2.0 Content FIDE legality failures:\n${errors.joinToString("\n")}", errors.isEmpty())
+        assertTrue("v2.0.1 Content FIDE legality failures:\n${errors.joinToString("\n")}", errors.isEmpty())
 
-        // 4. 30 Opening Course PGNs
+        // 4. 30 Opening Course PGNs + all 50 Course Drill Lines + all 3,865 ECO Opening Lines
         assertEquals("Expected 30 courses", 30, manifest.course_lines.size)
         for (c in manifest.course_lines) {
             val parsed = PgnCodec.parse(c.pgn)
             assertTrue("Course ${c.id} invalid PGN ${c.pgn}: ${parsed.exceptionOrNull()}", parsed.isSuccess)
+        }
+        var totalCourseDrills = 0
+        for (cd in manifest.course_drills) {
+            for (dl in cd.drills) {
+                val parsed = PgnCodec.parse(dl.pgn)
+                assertTrue("Course ${cd.id} drill '${dl.name}' invalid PGN ${dl.pgn}: ${parsed.exceptionOrNull()}", parsed.isSuccess)
+                totalCourseDrills++
+            }
+        }
+        assertTrue("Expected >= 30 course drill lines, got $totalCourseDrills", totalCourseDrills >= 30)
+
+        assertTrue("Expected >= 3500 ECO lines, got ${manifest.eco_pgns.size}", manifest.eco_pgns.size >= 3500)
+        for ((ecoIdx, ecoPgn) in manifest.eco_pgns.withIndex()) {
+            val parsed = PgnCodec.parse(ecoPgn)
+            assertTrue("ECO line #$ecoIdx invalid PGN $ecoPgn: ${parsed.exceptionOrNull()}", parsed.isSuccess)
         }
 
         // 5. ALL 5,500 bundled CC0 puzzles

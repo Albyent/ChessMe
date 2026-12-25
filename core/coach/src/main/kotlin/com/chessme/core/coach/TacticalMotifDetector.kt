@@ -42,8 +42,8 @@ object TacticalMotifDetector {
         val movedPiece = posAfter.pieceAt(playedMove.to)
         val boardAfter = posAfter.copyBoardArray()
 
-        // 1. Checkmate missed / allowed
-        if (mateBeforeMover != null && mateBeforeMover > 0 && (mateAfterMover == null || mateAfterMover <= 0)) {
+        // 1. Checkmate missed / allowed (mateAfterMover == 0 means mover just delivered checkmate!)
+        if (mateBeforeMover != null && mateBeforeMover > 0 && mateAfterMover != 0 && (mateAfterMover == null || mateAfterMover <= 0)) {
             motifs.add(TacticalMotif.MISSED_MATE)
         }
         if (mateAfterMover != null && mateAfterMover < 0 && (mateBeforeMover == null || mateBeforeMover >= 0)) {
@@ -71,8 +71,10 @@ object TacticalMotifDetector {
             }
         }
 
-        // 3. Pin / Skewer detection on sliding piece moves
-        if (movedPiece != null && movedPiece.type in setOf(PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN)) {
+        // 3. Pin / Skewer detection on sliding piece moves (only when not a mistake/blunder!)
+        if (movedPiece != null && !classification.isMistakeOrWorse &&
+            movedPiece.type in setOf(PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN)
+        ) {
             val rayHit = detectPinOrSkewer(posAfter, playedMove.to, movedPiece.type, enemy)
             if (rayHit != null) {
                 val (motif, front, back) = rayHit
@@ -195,8 +197,11 @@ object TacticalMotifDetector {
                         val second = Square.of(f, r) to p
                         val v1 = if (first.second.type == PieceType.KING) 100 else first.second.type.materialValue
                         val v2 = if (second.second.type == PieceType.KING) 100 else second.second.type.materialValue
-                        if (v2 > v1 && v2 >= 5) {
+                        if (v2 == 100 && v1 < 100) {
                             return Triple(TacticalMotif.ABSOLUTE_PIN, first, second)
+                        }
+                        if (v2 > v1 && v2 >= 5) {
+                            return Triple(TacticalMotif.RELATIVE_PIN, first, second)
                         }
                         if (v1 > v2 && v1 >= 5 && v2 >= 3) {
                             return Triple(TacticalMotif.SKEWER, first, second)
@@ -303,7 +308,13 @@ object CoachExplanationGenerator {
             TacticalMotif.ABSOLUTE_PIN in tactics.motifs && tactics.primaryTarget != null && tactics.secondaryTarget != null -> {
                 val front = pieceDisplayName(tactics.primaryTarget.second.type)
                 val back = pieceDisplayName(tactics.secondaryTarget.second.type)
-                "Pins the $front on ${tactics.primaryTarget.first.toAlgebraic()} to the $back behind it."
+                "Creates an absolute pin on the $front on ${tactics.primaryTarget.first.toAlgebraic()} against the $back behind it — it legally cannot move."
+            }
+
+            TacticalMotif.RELATIVE_PIN in tactics.motifs && tactics.primaryTarget != null && tactics.secondaryTarget != null -> {
+                val front = pieceDisplayName(tactics.primaryTarget.second.type)
+                val back = pieceDisplayName(tactics.secondaryTarget.second.type)
+                "Pins the $front on ${tactics.primaryTarget.first.toAlgebraic()} to the more valuable $back behind it."
             }
 
             TacticalMotif.SKEWER in tactics.motifs && tactics.primaryTarget != null && tactics.secondaryTarget != null -> {
@@ -317,6 +328,27 @@ object CoachExplanationGenerator {
                 val sq = tactics.hangingSquare.first.toAlgebraic()
                 val bestHint = bestMoveSan?.let { " Playing $it protected your material." } ?: ""
                 "Leaves your $hung on $sq undefended and vulnerable to capture.$bestHint"
+            }
+
+            // Always explain mistakes/blunders BEFORE positive strategic motifs so blunders are NEVER praised!
+            classification == MoveClassification.BLUNDER -> {
+                val bestHint = bestMoveSan?.let { " $it was much stronger here." } ?: ""
+                "Gives away decisive material or position control.$bestHint"
+            }
+
+            classification == MoveClassification.MISTAKE -> {
+                val bestHint = bestMoveSan?.let { " Prefer $it to keep control of the position." } ?: ""
+                "Weakens your position and hands over initiative.$bestHint"
+            }
+
+            classification == MoveClassification.MISSED_WIN -> {
+                val bestHint = bestMoveSan?.let { " $it led to a decisive advantage." } ?: ""
+                "Lets a winning opportunity slip away.$bestHint"
+            }
+
+            classification == MoveClassification.INACCURACY -> {
+                val bestHint = bestMoveSan?.let { " $it was slightly more accurate." } ?: ""
+                "Playable move, though a stronger continuation was available.$bestHint"
             }
 
             classification == MoveClassification.BRILLIANT ->
@@ -339,26 +371,6 @@ object CoachExplanationGenerator {
 
             TacticalMotif.DEVELOPMENT in tactics.motifs ->
                 "Develops the $pieceName into an active square toward the center."
-
-            classification == MoveClassification.BLUNDER -> {
-                val bestHint = bestMoveSan?.let { " $it was much stronger here." } ?: ""
-                "Gives away decisive material or position control.$bestHint"
-            }
-
-            classification == MoveClassification.MISTAKE -> {
-                val bestHint = bestMoveSan?.let { " Prefer $it to keep control of the position." } ?: ""
-                "Weakens your position and hands over initiative.$bestHint"
-            }
-
-            classification == MoveClassification.MISSED_WIN -> {
-                val bestHint = bestMoveSan?.let { " $it led to a decisive advantage." } ?: ""
-                "Lets a winning opportunity slip away.$bestHint"
-            }
-
-            classification == MoveClassification.INACCURACY -> {
-                val bestHint = bestMoveSan?.let { " $it was slightly more accurate." } ?: ""
-                "Playable move, though a stronger continuation was available.$bestHint"
-            }
 
             classification == MoveClassification.BEST ->
                 "The strongest continuation in this position, keeping every piece working together."
