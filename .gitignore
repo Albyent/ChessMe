@@ -12,3 +12,6 @@
 .assets-cache/
 *.apk
 *.aab
+/keystore.properties
+*.jks
+*.keystore
