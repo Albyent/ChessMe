@@ -160,22 +160,11 @@ fun LearnHomeScreen(
                     style = ChessMeTypography.monoSmall,
                     color = palette.secondaryText
                 )
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onOpenThemeStudio),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Palette,
-                        contentDescription = "Appearance studio",
-                        tint = palette.primaryText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Palette,
+                    contentDescription = "Appearance studio",
+                    onClick = onOpenThemeStudio
+                )
             }
         }
 
@@ -198,7 +187,10 @@ fun LearnHomeScreen(
                             Text(
                                 text = "${featuredLesson.pillar} · Lesson ${featuredLesson.orderIndex}",
                                 style = ChessMeTypography.bodySmall,
-                                color = palette.accent
+                                color = palette.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             AlgebraicMoveKeycap(notation = featuredLesson.keycapMove)
                         }
@@ -241,9 +233,8 @@ fun LearnHomeScreen(
 
         // Quiet hairline due-drills row
         HairlineCard(
-            modifier = Modifier
-                .padding(bottom = 20.dp)
-                .clickable(onClick = onOpenReviewDue)
+            modifier = Modifier.padding(bottom = 20.dp),
+            onClick = onOpenReviewDue
         ) {
             Row(
                 modifier = Modifier
@@ -357,9 +348,8 @@ fun LearnHomeScreen(
 
         // Daily offline puzzles row
         HairlineCard(
-            modifier = Modifier
-                .padding(bottom = 16.dp)
-                .clickable(onClick = onOpenPuzzles)
+            modifier = Modifier.padding(bottom = 16.dp),
+            onClick = onOpenPuzzles
         ) {
             Row(
                 modifier = Modifier
@@ -467,7 +457,7 @@ fun PillarCatalogScreen(
                     prog != null && prog.currentStep > 0 -> "Step ${prog.currentStep} of 4"
                     else -> "${lesson.estimatedMinutes} min"
                 }
-                HairlineCard(modifier = Modifier.clickable { onOpenLesson(lesson.id) }) {
+                HairlineCard(onClick = { onOpenLesson(lesson.id) }) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -847,14 +837,14 @@ fun InteractiveLessonScreen(
                             text = "Hint",
                             leadingIcon = Icons.Outlined.Lightbulb,
                             onClick = { showHintArrow = true },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.9f)
                         )
                         ChessMeSecondaryButton(
                             text = "Show why",
                             leadingIcon = Icons.AutoMirrored.Outlined.HelpOutline,
                             onClick = { showWhyArrows = !showWhyArrows },
                             selected = showWhyArrows,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1.25f)
                         )
                         ChessMeSecondaryButton(
                             text = "Retry",
@@ -866,7 +856,7 @@ fun InteractiveLessonScreen(
                                 showHintArrow = false
                                 practiceFeedback = lesson.practicePrompt
                             },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.9f)
                         )
                     }
                 } else if (step == 3) {

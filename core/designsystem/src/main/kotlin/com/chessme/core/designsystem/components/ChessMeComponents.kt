@@ -91,6 +91,7 @@ fun AlgebraicMoveKeycap(
 fun HairlineCard(
     modifier: Modifier = Modifier,
     accentBorder: Color? = null,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalChessMePalette.current
@@ -99,7 +100,8 @@ fun HairlineCard(
             .fillMaxWidth()
             .clip(ChessMeRadii.card)
             .background(palette.cardSurface)
-            .border(1.dp, accentBorder ?: palette.hairline, ChessMeRadii.card),
+            .border(1.dp, accentBorder ?: palette.hairline, ChessMeRadii.card)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
         content = content
     )
 }

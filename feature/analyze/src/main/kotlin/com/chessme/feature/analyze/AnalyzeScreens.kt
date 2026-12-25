@@ -210,7 +210,7 @@ fun AnalyzeHubScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(games, key = { it.id }) { g ->
-                    HairlineCard(modifier = Modifier.clickable { onOpenGameReview(g.id) }) {
+                    HairlineCard(onClick = { onOpenGameReview(g.id) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -684,6 +684,7 @@ fun GameReviewScreen(
                 VerticalEvalBar(
                     whiteCp = currentWhiteCp,
                     label = evalLabel,
+                    flipped = flipped,
                     modifier = Modifier
                         .width(evalBarWidth)
                         .height(boardHeight)
@@ -740,8 +741,12 @@ fun GameReviewScreen(
         // Coach "Why" Explanation Card
         HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (retryFeedback != null && retryMistakesMode) {
-                    Text("Retry mistake", style = ChessMeTypography.titleMedium, color = palette.accent)
+                if (retryFeedback != null) {
+                    Text(
+                        text = if (retryMistakesMode) "Retry mistake" else "Mistakes retried",
+                        style = ChessMeTypography.titleMedium,
+                        color = palette.accent
+                    )
                     Text(retryFeedback!!, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                 } else if (moveReport != null) {
                     val moveNumPrefix = "${(moveReport.ply - 1) / 2 + 1}${if ((moveReport.ply - 1) % 2 == 0) ". " else "... "}"
@@ -813,13 +818,14 @@ fun GameReviewScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     PlaybackBtn(Icons.Outlined.FastRewind, "Start", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = 0
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = 0
                     }
                     PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Prev", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = (currentPly - 1).coerceAtLeast(0)
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = (currentPly - 1).coerceAtLeast(0)
                     }
                     Box(
                         modifier = Modifier
@@ -830,6 +836,7 @@ fun GameReviewScreen(
                             .clickable(role = Role.Button) {
                                 showingBestLine = false
                                 retryMistakesMode = false
+                                retryFeedback = null
                                 autoPlaying = !autoPlaying
                             },
                         contentAlignment = Alignment.Center
@@ -842,10 +849,10 @@ fun GameReviewScreen(
                         )
                     }
                     PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = (currentPly + 1).coerceAtMost(moves.size)
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = (currentPly + 1).coerceAtMost(moves.size)
                     }
                     PlaybackBtn(Icons.Outlined.FastForward, "End", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = moves.size
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = moves.size
                     }
                 }
             }
@@ -858,10 +865,10 @@ private fun PlaybackBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, d
     val palette = LocalChessMePalette.current
     Box(
         modifier = modifier
-            .height(38.dp)
+            .height(40.dp)
             .clip(ChessMeRadii.control)
             .background(palette.raisedSurface)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = desc, tint = palette.primaryText, modifier = Modifier.size(18.dp))
@@ -869,11 +876,14 @@ private fun PlaybackBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, d
 }
 
 @Composable
-private fun VerticalEvalBar(whiteCp: Int, label: String, modifier: Modifier = Modifier) {
+private fun VerticalEvalBar(
+    whiteCp: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    flipped: Boolean = false
+) {
     val palette = LocalChessMePalette.current
     val whiteFraction = (WinProbabilityModel.winPercentFromWhiteCp(whiteCp) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
-    val darkBar = if (palette.isDark) Color(0xFF23252B) else Color(0xFF211F1D)
-    val lightBar = if (palette.isDark) Color(0xFFECEAE4) else Color(0xFFFDFBF7)
     val compactLabel = remember(label) {
         if (label.length > 4 && !label.contains("M")) {
             val v = label.toDoubleOrNull()
@@ -882,28 +892,35 @@ private fun VerticalEvalBar(whiteCp: Int, label: String, modifier: Modifier = Mo
             } else label
         } else label
     }
+    val whiteOnTop = flipped
+    val labelAlign = when {
+        whiteCp >= 0 && whiteOnTop -> Alignment.TopCenter
+        whiteCp >= 0 -> Alignment.BottomCenter
+        whiteOnTop -> Alignment.BottomCenter
+        else -> Alignment.TopCenter
+    }
     Box(
         modifier = modifier
             .clip(ChessMeRadii.tag)
-            .background(darkBar)
+            .background(palette.evalBarDark)
             .border(1.dp, palette.hairline, ChessMeRadii.tag)
             .semantics { contentDescription = "Evaluation $label" }
     ) {
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
+                .align(if (whiteOnTop) Alignment.TopCenter else Alignment.BottomCenter)
                 .fillMaxWidth()
                 .fillMaxHeight(whiteFraction)
-                .background(lightBar)
+                .background(palette.evalBarLight)
         )
         Text(
             text = compactLabel,
             style = ChessMeTypography.monoSmall.copy(fontSize = 11.sp),
-            color = if (whiteCp >= 0) Color(0xFF171717) else Color(0xFFFAF9F6),
+            color = if (whiteCp >= 0) palette.onEvalBarLight else palette.onEvalBarDark,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
-                .align(if (whiteCp >= 0) Alignment.BottomCenter else Alignment.TopCenter)
+                .align(labelAlign)
                 .padding(vertical = 4.dp, horizontal = 1.dp)
         )
     }
@@ -1119,7 +1136,12 @@ fun AnalysisSandboxScreen(
                 horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VerticalEvalBar(whiteCp = whiteCp, label = evalStr, modifier = Modifier.width(evalBarWidth).height(boardHeight))
+                VerticalEvalBar(
+                    whiteCp = whiteCp,
+                    label = evalStr,
+                    flipped = flipped,
+                    modifier = Modifier.width(evalBarWidth).height(boardHeight)
+                )
                 ChessBoard(
                     position = game.currentPosition,
                     flipped = flipped,
@@ -1288,7 +1310,7 @@ fun BoardEditorScreen(
                         modifier = Modifier.weight(1f)
                     )
                     ChessMeSegmentedControl(
-                        options = listOf("White to move", "Black to move"),
+                        options = listOf("White", "Black"),
                         selectedIndex = if (sideToMove == ChessColor.WHITE) 0 else 1,
                         onSelected = { sideToMove = if (it == 0) ChessColor.WHITE else ChessColor.BLACK },
                         modifier = Modifier.weight(2f)
@@ -1318,7 +1340,8 @@ fun BoardEditorScreen(
             )
             ChessMeSecondaryButton(
                 text = "Play vs. bot",
-                onClick = { if (fenValidation.isSuccess) onPlayFen(builtPos.toFen()) },
+                enabled = fenValidation.isSuccess,
+                onClick = { onPlayFen(builtPos.toFen()) },
                 modifier = Modifier.weight(1f).height(46.dp)
             )
         }

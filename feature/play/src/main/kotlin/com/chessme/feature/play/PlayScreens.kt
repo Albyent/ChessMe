@@ -262,10 +262,14 @@ fun PlayHubScreen(
                 )
 
                 if (recentGame != null) {
+                    val opponentName = if (recentGame.blackName.equals(preferences.profileName, ignoreCase = true)) {
+                        recentGame.whiteName
+                    } else {
+                        recentGame.blackName
+                    }
                     HairlineCard(
-                        modifier = Modifier
-                            .padding(bottom = 12.dp)
-                            .clickable { onOpenRecentReview(recentGame.id) }
+                        modifier = Modifier.padding(bottom = 12.dp),
+                        onClick = { onOpenRecentReview(recentGame.id) }
                     ) {
                         Row(
                             modifier = Modifier
@@ -281,7 +285,7 @@ fun PlayHubScreen(
                             ) {
                                 Text("Recent match", style = ChessMeTypography.labelMedium, color = palette.primaryText)
                                 Text(
-                                    text = "${recentGame.blackName} · ${recentGame.result}",
+                                    text = "$opponentName · ${recentGame.result}",
                                     style = ChessMeTypography.bodySmall,
                                     color = palette.secondaryText,
                                     maxLines = 1,
@@ -664,6 +668,18 @@ fun ActiveMatchScreen(
         }
     }
 
+    // Keep the Assisted/Coach evaluation strip synced after bot replies & Undo
+    LaunchedEffect(game.currentPosition.zobristHash, config.assistPreset, botThinking, game.status) {
+        if (config.isPassAndPlay || config.assistPreset == AssistPreset.PURE || botThinking || game.status.isOver) return@LaunchedEffect
+        if (game.currentPosition.sideToMove == config.playerSide) {
+            val snapshotPos = game.currentPosition
+            val eval = engine.analyzeOnce(snapshotPos.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 150L))
+            if (game.currentPosition.zobristHash == snapshotPos.zobristHash) {
+                eval.primaryLine?.score?.toWhiteCp(snapshotPos.sideToMove)?.let { evalWhiteCp = it }
+            }
+        }
+    }
+
     fun handlePlayerMove(move: Move) {
         val posBefore = game.currentPosition
         val san = SanCodec.toSan(posBefore, move)
@@ -830,14 +846,14 @@ fun ActiveMatchScreen(
                         .weight(1f)
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (palette.isDark) Color(0xFF2B2D33) else Color(0xFF2D2A26))
+                        .background(palette.evalBarDark)
                         .border(0.5.dp, palette.hairline, RoundedCornerShape(4.dp))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(whitePct)
-                            .background(if (palette.isDark) Color(0xFFEBE7DF) else Color(0xFFFDFBF7))
+                            .background(palette.evalBarLight)
                     )
                 }
                 Text(evalStr, style = ChessMeTypography.monoSmall, color = palette.secondaryText, maxLines = 1, softWrap = false)
@@ -878,12 +894,14 @@ fun ActiveMatchScreen(
                     UtilityChip(
                         icon = if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                         label = if (paused) "Resume" else "Pause",
+                        modifier = Modifier.weight(1f),
                         onClick = { paused = !paused }
                     )
                     UtilityChip(
                         icon = Icons.Outlined.ScreenRotation,
                         label = if (isTabletop180) "180°" else "Flip",
                         selected = isTabletop180,
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             passOrientation = if (passOrientation == PassPlayOrientation.TABLETOP_180) {
                                 PassPlayOrientation.AUTO_FLIP
@@ -896,6 +914,7 @@ fun ActiveMatchScreen(
                         icon = Icons.Outlined.Refresh,
                         label = "Undo",
                         enabled = !game.status.isOver && game.moves.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
                         onClick = {
                             if (!game.status.isOver && game.moves.isNotEmpty()) {
                                 game = game.undo(1)
@@ -907,6 +926,7 @@ fun ActiveMatchScreen(
                         UtilityChip(
                             icon = if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                             label = if (paused) "Resume" else "Pause",
+                            modifier = Modifier.weight(1f),
                             onClick = { paused = !paused }
                         )
                     }
@@ -915,6 +935,7 @@ fun ActiveMatchScreen(
                             icon = Icons.Outlined.Lightbulb,
                             label = "Hint",
                             enabled = !botThinking && !game.status.isOver,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 if (botThinking || game.status.isOver) return@UtilityChip
                                 val posSnapshot = game.currentPosition
@@ -933,6 +954,7 @@ fun ActiveMatchScreen(
                             icon = Icons.Outlined.Refresh,
                             label = "Undo",
                             enabled = !botThinking && !game.status.isOver && game.moves.size >= 2,
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 if (!botThinking && !game.status.isOver && game.moves.size >= 2) {
                                     game = game.undo(2)
@@ -947,12 +969,14 @@ fun ActiveMatchScreen(
                     icon = Icons.Outlined.Handshake,
                     label = "Draw",
                     enabled = !game.status.isOver,
+                    modifier = Modifier.weight(1f),
                     onClick = { if (!game.status.isOver) pendingConfirmAction = "draw" }
                 )
                 UtilityChip(
                     icon = Icons.Outlined.Flag,
                     label = "Resign",
                     enabled = !game.status.isOver,
+                    modifier = Modifier.weight(1f),
                     onClick = { if (!game.status.isOver) pendingConfirmAction = "resign" }
                 )
             }
@@ -1180,20 +1204,21 @@ private fun PlayerBarCard(
 private fun UtilityChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
+    modifier: Modifier = Modifier,
     selected: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .sizeIn(minHeight = 38.dp)
             .clip(ChessMeRadii.tag)
             .background(if (selected && enabled) palette.accentSoft else Color.Transparent)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
     ) {
         Icon(
             imageVector = icon,

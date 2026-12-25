@@ -132,7 +132,11 @@ data class ChessMePalette(
     val positive: Color,
     val negative: Color,
     val board: BoardColors,
-    val moveQuality: MoveQualityColors = MoveQualityColors()
+    val moveQuality: MoveQualityColors = MoveQualityColors(),
+    val evalBarDark: Color = if (isDark) Color(0xFF23252B) else Color(0xFF211F1D),
+    val evalBarLight: Color = if (isDark) Color(0xFFECEAE4) else Color(0xFFFDFBF7),
+    val onEvalBarDark: Color = Color(0xFFFAF9F6),
+    val onEvalBarLight: Color = Color(0xFF171717)
 )
 
 fun boardColorsFor(palette: BoardPaletteId): BoardColors = when (palette) {

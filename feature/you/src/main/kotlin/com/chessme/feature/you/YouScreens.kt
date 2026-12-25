@@ -383,7 +383,8 @@ fun YouProfileScreen(
                                 val isCurrentSwatch = popSelected && preferences.duotoneSwatch == swatch
                                 Box(
                                     modifier = Modifier
-                                        .sizeIn(minWidth = 34.dp, minHeight = 34.dp)
+                                        .weight(1f)
+                                        .height(34.dp)
                                         .clip(CircleShape)
                                         .semantics { contentDescription = "Pop Duotone ${swatch.displayName}" }
                                         .clickable(role = Role.Button) {
@@ -525,10 +526,11 @@ fun YouProfileScreen(
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
-                                set.displayName,
+                                text = if (set == PieceSetId.POP_STICKER) "Sticker" else set.displayName,
                                 style = ChessMeTypography.bodySmall,
                                 color = if (active) palette.accent else palette.primaryText,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }

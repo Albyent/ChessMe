@@ -91,7 +91,14 @@ fun OpeningsExplorerScreen(
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val courses = remember(sideFilter, searchQuery) { contentRepo.getCourses(sideFilter, searchQuery) }
+    val courses = remember(sideFilter, searchQuery, sortWinRate) {
+        val raw = contentRepo.getCourses(sideFilter, searchQuery)
+        if (sortWinRate) {
+            raw.sortedByDescending { if (sideFilter == "Black") it.blackWinPct else it.whiteWinPct }
+        } else {
+            raw
+        }
+    }
     val ecoLines = remember(sideFilter, searchQuery, sortWinRate) {
         contentRepo.searchEcoOpenings(searchQuery, sideFilter, sortWinRate, limit = 60)
     }
@@ -277,7 +284,14 @@ fun OpeningsExplorerScreen(
                 }
                 item {
                     HairlineCard {
-                        ecoLines.forEachIndexed { idx, line ->
+                        if (ecoLines.isEmpty()) {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) "No ECO openings match \"$searchQuery\"." else "No ECO openings for this filter.",
+                                style = ChessMeTypography.bodyMedium,
+                                color = palette.secondaryText,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        } else ecoLines.forEachIndexed { idx, line ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -336,7 +350,14 @@ fun OpeningsExplorerScreen(
                 }
                 item {
                     HairlineCard {
-                        courses.forEachIndexed { idx, course ->
+                        if (courses.isEmpty()) {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) "No courses match \"$searchQuery\"." else "No courses for this filter.",
+                                style = ChessMeTypography.bodyMedium,
+                                color = palette.secondaryText,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        } else courses.forEachIndexed { idx, course ->
                             val savedCount = savedMoves.count { it.repertoireId == course.id }
                             Row(
                                 modifier = Modifier
@@ -507,7 +528,7 @@ fun OpeningCourseDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ChessMePrimaryButton(
-                text = "Open repertoire studio",
+                text = "Train repertoire",
                 onClick = { onOpenTrainer(course.id) },
                 modifier = Modifier.weight(1.3f)
             )
@@ -582,6 +603,9 @@ fun RepertoireTrainerScreen(
         (if (due.isNotEmpty()) due else savedMoves).sortedBy { it.linePrefix.length }
     }
 
+    var activeDrillQueue by remember(targetId) {
+        mutableStateOf(if (startInDrillMode) drillQueue else emptyList())
+    }
     var drillMode by remember(targetId) { mutableStateOf(startInDrillMode && drillQueue.isNotEmpty()) }
     var drillIdx by remember(targetId) { mutableIntStateOf(0) }
     var drillFeedback by remember(targetId) {
@@ -590,8 +614,18 @@ fun RepertoireTrainerScreen(
 
     LaunchedEffect(targetId, startInDrillMode) {
         if (startInDrillMode && drillQueue.isNotEmpty()) {
+            activeDrillQueue = drillQueue
+            drillMode = true
             drillIdx = 0
             game = gameFromPrefix(drillQueue.first().linePrefix)
+        }
+    }
+
+    LaunchedEffect(savedMoves.size) {
+        if (savedMoves.isEmpty() && drillMode) {
+            drillMode = false
+            activeDrillQueue = emptyList()
+            drillFeedback = null
         }
     }
 
@@ -663,15 +697,18 @@ fun RepertoireTrainerScreen(
                     )
                     .clickable(enabled = canTrain, role = Role.Button) {
                         if (!drillMode) {
-                            drillMode = true
+                            val snapshot = drillQueue
+                            activeDrillQueue = snapshot
+                            drillMode = snapshot.isNotEmpty()
                             drillIdx = 0
-                            val first = drillQueue.firstOrNull()
+                            val first = snapshot.firstOrNull()
                             if (first != null) {
                                 game = gameFromPrefix(first.linePrefix)
-                                drillFeedback = "Drill 1 of ${drillQueue.size} — play your saved move from memory"
+                                drillFeedback = "Drill 1 of ${snapshot.size} — play your saved move from memory"
                             }
                         } else {
                             drillMode = false
+                            activeDrillQueue = emptyList()
                             drillFeedback = null
                         }
                     }
@@ -740,15 +777,17 @@ fun RepertoireTrainerScreen(
                     if (match != null) {
                         journalRepo.reviewRepertoireMove(match.id, quality = 4)
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
+                        val queue = activeDrillQueue.ifEmpty { drillQueue }
                         val nextIdx = drillIdx + 1
-                        if (nextIdx < drillQueue.size) {
+                        if (nextIdx < queue.size) {
                             drillIdx = nextIdx
-                            game = gameFromPrefix(drillQueue[nextIdx].linePrefix)
-                            drillFeedback = "Correct ($san) — next drill ${nextIdx + 1} of ${drillQueue.size}"
+                            game = gameFromPrefix(queue[nextIdx].linePrefix)
+                            drillFeedback = "Correct ($san) — next drill ${nextIdx + 1} of ${queue.size}"
                         } else {
                             game = game.playMove(move)
                             drillMode = false
-                            drillFeedback = "All ${drillQueue.size} repertoire drills completed and scheduled via SM-2"
+                            activeDrillQueue = emptyList()
+                            drillFeedback = "All ${queue.size} repertoire drills completed and scheduled via SM-2"
                         }
                     } else {
                         drillFeedback = "Expected ${savedAtCurrent.first().moveSan} in your repertoire — try again"
@@ -796,7 +835,13 @@ fun RepertoireTrainerScreen(
                     )
                 }
 
-                if (savedAtCurrent.isNotEmpty()) {
+                if (drillMode) {
+                    Text(
+                        text = "Memory drill active — play your saved repertoire move on the board above.",
+                        style = ChessMeTypography.bodySmall,
+                        color = palette.secondaryText
+                    )
+                } else if (savedAtCurrent.isNotEmpty()) {
                     savedAtCurrent.forEach { saved ->
                         val st = currentStats.firstOrNull { it.moveSan == saved.moveSan }
                         val moveNum = "${game.moves.size / 2 + 1}${if (game.moves.size % 2 == 0) "." else "..."} ${saved.moveSan}"
