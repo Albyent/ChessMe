@@ -588,7 +588,9 @@ fun PlacementDiagnosticScreen(
     var finished by remember { mutableStateOf(false) }
 
     val q = questions.getOrNull(qIdx)
-    var pos by remember(q?.id) { mutableStateOf(q?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL) }
+    val startPos = remember(q?.id) { q?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL }
+    val solverSide = startPos.sideToMove
+    var pos by remember(q?.id) { mutableStateOf(startPos) }
     var stepIdx by remember(q?.id) { mutableIntStateOf(0) }
     var answered by remember(q?.id) { mutableStateOf(false) }
     var gotRight by remember(q?.id) { mutableStateOf(false) }
@@ -661,21 +663,23 @@ fun PlacementDiagnosticScreen(
 
             ChessBoard(
                 position = pos,
-                flipped = pos.sideToMove == ChessColor.BLACK,
+                flipped = solverSide == ChessColor.BLACK,
                 interactive = !answered && stepIdx % 2 == 0,
-                allowedSide = pos.sideToMove,
+                allowedSide = solverSide,
                 pieceSet = preferences.pieceSet,
                 hatchedDarkSquares = preferences.hatchedDarkSquares,
                 coordinatesMode = preferences.coordinatesMode,
                 lastMove = lastMove,
                 onMoveAttempt = { move ->
                     val expected = q.solutionUci.getOrNull(stepIdx)
-                    if (move.toUci() == expected) {
-                        pos = pos.makeMove(move)
+                    val afterMove = pos.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (move.toUci() == expected || isImmediateMate) {
+                        pos = afterMove
                         lastMove = move.from to move.to
                         stepIdx++
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (stepIdx >= q.solutionUci.size) {
+                        if (isImmediateMate || stepIdx >= q.solutionUci.size) {
                             answered = true
                             gotRight = true
                             correctCount++
@@ -690,11 +694,16 @@ fun PlacementDiagnosticScreen(
             )
 
             if (answered) {
+                val expectedSan = remember(q.id, stepIdx, pos) {
+                    val uci = q.solutionUci.getOrNull(stepIdx) ?: q.solutionUci.firstOrNull().orEmpty()
+                    val legal = pos.findLegalUciMove(uci)
+                    if (legal != null) SanCodec.toSan(pos, legal) else uci
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 HairlineCard(accentBorder = if (gotRight) palette.positive else palette.negative) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            if (gotRight) "Correct!" else "Best move was ${q.solutionUci.first()}",
+                            if (gotRight) "Correct!" else "Best move was $expectedSan",
                             style = ChessMeTypography.titleMedium,
                             color = if (gotRight) palette.positive else palette.negative
                         )
@@ -751,7 +760,9 @@ fun TierExamScreen(
     var finished by remember(tier) { mutableStateOf(false) }
 
     val item = items.getOrNull(idx)
-    var pos by remember(item?.id) { mutableStateOf(item?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL) }
+    val startPos = remember(item?.id) { item?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL }
+    val solverSide = startPos.sideToMove
+    var pos by remember(item?.id) { mutableStateOf(startPos) }
     var stepIdx by remember(item?.id) { mutableIntStateOf(0) }
     var answered by remember(item?.id) { mutableStateOf(false) }
     var gotRight by remember(item?.id) { mutableStateOf(false) }
@@ -841,21 +852,23 @@ fun TierExamScreen(
 
             ChessBoard(
                 position = pos,
-                flipped = pos.sideToMove == ChessColor.BLACK,
+                flipped = solverSide == ChessColor.BLACK,
                 interactive = !answered && stepIdx % 2 == 0,
-                allowedSide = pos.sideToMove,
+                allowedSide = solverSide,
                 pieceSet = preferences.pieceSet,
                 hatchedDarkSquares = preferences.hatchedDarkSquares,
                 coordinatesMode = preferences.coordinatesMode,
                 lastMove = lastMove,
                 onMoveAttempt = { move ->
                     val expected = item.solutionUci.getOrNull(stepIdx)
-                    if (move.toUci() == expected) {
-                        pos = pos.makeMove(move)
+                    val afterMove = pos.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (move.toUci() == expected || isImmediateMate) {
+                        pos = afterMove
                         lastMove = move.from to move.to
                         stepIdx++
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (stepIdx >= item.solutionUci.size) {
+                        if (isImmediateMate || stepIdx >= item.solutionUci.size) {
                             answered = true
                             gotRight = true
                             score++
@@ -870,11 +883,16 @@ fun TierExamScreen(
             )
 
             if (answered) {
+                val expectedSan = remember(item.id, stepIdx, pos) {
+                    val uci = item.solutionUci.getOrNull(stepIdx) ?: item.solutionUci.firstOrNull().orEmpty()
+                    val legal = pos.findLegalUciMove(uci)
+                    if (legal != null) SanCodec.toSan(pos, legal) else uci
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 HairlineCard(accentBorder = if (gotRight) palette.positive else palette.negative) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            if (gotRight) "Correct — hidden concept unlocked" else "Missed — solution was ${item.solutionUci.first()}",
+                            if (gotRight) "Correct — hidden concept unlocked" else "Missed — solution was $expectedSan",
                             style = ChessMeTypography.titleMedium,
                             color = if (gotRight) palette.positive else palette.negative
                         )
@@ -931,9 +949,12 @@ fun FreshConceptReviewScreen(
         }
     }
 
-    var pos by remember(freshPuzzle?.id) {
-        mutableStateOf(freshPuzzle?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL)
+    val freshStartPos = remember(freshPuzzle?.id) {
+        freshPuzzle?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL
     }
+    // Lichess puzzles play ply 0 as opponent's setup move, so the solver plays the opposite side
+    val solverSide = freshStartPos.sideToMove.opposite
+    var pos by remember(freshPuzzle?.id) { mutableStateOf(freshStartPos) }
     var moveStep by remember(freshPuzzle?.id) { mutableIntStateOf(0) }
     var lastMove by remember(freshPuzzle?.id) { mutableStateOf<Pair<Square, Square>?>(null) }
     var solved by remember(freshPuzzle?.id) { mutableStateOf(false) }
@@ -993,21 +1014,23 @@ fun FreshConceptReviewScreen(
 
             ChessBoard(
                 position = pos,
-                flipped = pos.sideToMove == ChessColor.BLACK,
+                flipped = solverSide == ChessColor.BLACK,
                 interactive = !solved && moveStep % 2 == 1,
-                allowedSide = pos.sideToMove,
+                allowedSide = solverSide,
                 pieceSet = preferences.pieceSet,
                 hatchedDarkSquares = preferences.hatchedDarkSquares,
                 coordinatesMode = preferences.coordinatesMode,
                 lastMove = lastMove,
                 onMoveAttempt = { move ->
                     val expected = freshPuzzle.movesUci.getOrNull(moveStep)
-                    if (move.toUci() == expected) {
-                        pos = pos.makeMove(move)
+                    val afterMove = pos.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (move.toUci() == expected || isImmediateMate) {
+                        pos = afterMove
                         lastMove = move.from to move.to
                         moveStep++
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (moveStep >= freshPuzzle.movesUci.size) {
+                        if (isImmediateMate || moveStep >= freshPuzzle.movesUci.size) {
                             solved = true
                             journalRepo.recordConceptRecall(lesson.id, passed = !missedOnce)
                             statusMsg = if (!missedOnce) "Retained! Mastery Ladder upgraded and rescheduled." else "Solved! Kept on short SM-2 interval so it sticks."
@@ -1112,7 +1135,10 @@ fun WoodpeckerCycleScreen(
             }
 
             val p = puzzles.getOrNull(idx)
-            var pos by remember(p?.id) { mutableStateOf(p?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL) }
+            val wpStartPos = remember(p?.id) { p?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL }
+            // Lichess puzzles play ply 0 as opponent's setup move, so the solver plays the opposite side
+            val wpSolverSide = wpStartPos.sideToMove.opposite
+            var pos by remember(p?.id) { mutableStateOf(wpStartPos) }
             var moveStep by remember(p?.id) { mutableIntStateOf(0) }
             var lastMove by remember(p?.id) { mutableStateOf<Pair<Square, Square>?>(null) }
             var missedThis by remember(p?.id) { mutableStateOf(false) }
@@ -1147,21 +1173,23 @@ fun WoodpeckerCycleScreen(
                 }
                 ChessBoard(
                     position = pos,
-                    flipped = pos.sideToMove == ChessColor.BLACK,
+                    flipped = wpSolverSide == ChessColor.BLACK,
                     interactive = moveStep % 2 == 1,
-                    allowedSide = pos.sideToMove,
+                    allowedSide = wpSolverSide,
                     pieceSet = preferences.pieceSet,
                     hatchedDarkSquares = preferences.hatchedDarkSquares,
                     coordinatesMode = preferences.coordinatesMode,
                     lastMove = lastMove,
                     onMoveAttempt = { move ->
                         val expected = p.movesUci.getOrNull(moveStep)
-                        if (move.toUci() == expected) {
-                            pos = pos.makeMove(move)
+                        val afterMove = pos.makeMove(move)
+                        val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                        if (move.toUci() == expected || isImmediateMate) {
+                            pos = afterMove
                             lastMove = move.from to move.to
                             moveStep++
                             feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                            if (moveStep >= p.movesUci.size) {
+                            if (isImmediateMate || moveStep >= p.movesUci.size) {
                                 if (!missedThis) cleanCount++
                                 if (idx + 1 < puzzles.size) {
                                     idx++

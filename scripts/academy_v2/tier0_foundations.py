@@ -444,13 +444,13 @@ LESSONS = [
             "drills": [
                 {
                     "title": "Drill 1: Hop the Wall With the Knight",
-                    "fen": "4k3/ppp2ppp/8/4q3/8/8/PPPPPPPP/4K1NR w - - 0 1",
-                    "prompt": "Your pawns are still on the 2nd rank, blocking sliding pieces — but Knights can jump! Leap out to f3 to attack Black's Queen on e5.",
+                    "fen": "4k3/ppp2ppp/8/4r3/8/8/PPPPPPPP/4K1NR w - - 0 1",
+                    "prompt": "Your pawns are still on the 2nd rank, blocking sliding pieces — but Knights can jump! Leap out to f3 to attack Black's Rook on e5.",
                     "solution_uci": ["g1f3"],
                     "refutations": {
-                        "g1h3": "Nh3 puts the Knight on the rim and misses the attack on Black's Queen!",
+                        "g1h3": "Nh3 puts the Knight on the rim and misses the attack on Black's Rook!",
                     },
-                    "success_body": "Nice jump! Knights love closed walls because they leap straight over pawns while attacking the Queen.",
+                    "success_body": "Nice jump! Knights love closed walls because they leap straight over pawns while attacking the Rook.",
                     "arrows": [["g1", "f3", "BEST_MOVE"], ["f3", "e5", "THREAT"]],
                     "highlights": [["f3", "KEY_SQUARE"]],
                 },
@@ -848,19 +848,18 @@ LESSONS = [
                 },
             ],
             "contrast": {
-                "fen": "4k3/ppp2ppp/8/8/8/2N5/PPP2PPP/3qK2R w K - 0 1",
+                "fen": "4k3/ppp2ppp/8/q7/R7/8/PPP2PPP/4K3 w - - 0 1",
                 "bad_move_uci": "e1d1",
-                "bad_move_san": "Kxd1?",
-                "bad_refutation_uci": ["e8d7"],
+                "bad_move_san": "Kd1??",
+                "bad_refutation_uci": ["a5a4"],
                 "bad_explanation": (
-                    "Kxd1 captures the Queen, yes — but moving your King gives up your right to castle forever "
-                    "when you had a Knight ready to do the exact same job!"
+                    "Running away with Kd1?? completely misses that your Rook could capture the checking Queen — "
+                    "worse, Black's Queen now captures your Rook on a4 for FREE!"
                 ),
-                "good_move_uci": "c3d1",
-                "good_move_san": "Nxd1!",
+                "good_move_uci": "a4a5",
+                "good_move_san": "Rxa5!",
                 "good_explanation": (
-                    "Both moves use C (Capture) from CPR, but Nxd1! wins the Queen while keeping your King untouched "
-                    "on e1 so you can still castle to safety!"
+                    "Always scan C = Capture FIRST in C-P-R! Rxa5! escapes check AND wins Black's entire Queen on the spot!"
                 ),
                 "why_question": "Your King is in check from an enemy Knight on f2. Which CPR escape is NEVER possible against a Knight check?",
                 "why_options": [

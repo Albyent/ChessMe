@@ -359,14 +359,16 @@ fun OpeningMasterclassScreen(
                     val uci = move.toUci()
                     val san = SanCodec.toSan(drillPos, move)
                     val expected = currentDrill.solutionUci.getOrNull(drillMoveStep)
-                    if (uci == expected) {
-                        drillPos = drillPos.makeMove(move)
+                    val afterMove = drillPos.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (uci == expected || isImmediateMate) {
+                        drillPos = afterMove
                         drillLastMove = move.from to move.to
                         drillMoveStep++
                         drillShowHint = false
                         drillRefutationArrow = emptyList()
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (drillMoveStep >= currentDrill.solutionUci.size) {
+                        if (isImmediateMate || drillMoveStep >= currentDrill.solutionUci.size) {
                             drillSolved = true
                             drillsCompletedCount = maxOf(drillsCompletedCount, drillIdx + 1)
                             drillFeedback = currentDrill.successBody

@@ -1208,15 +1208,16 @@ fun PuzzleTrainerScreen(
                 onMoveAttempt = { move ->
                     if (waitingForOpponent || solved) return@ChessBoard
                     val expected = puzzle.movesUci.getOrNull(moveStepIndex) ?: return@ChessBoard
-                    if (move.toUci() == expected) {
-                        val afterUser = position.makeMove(move)
+                    val afterUser = position.makeMove(move)
+                    val isImmediateMate = afterUser.isInCheck(afterUser.sideToMove) && afterUser.legalMoves().isEmpty()
+                    if (move.toUci() == expected || isImmediateMate) {
                         position = afterUser
                         lastMove = move.from to move.to
                         showHint = false
                         moveStepIndex++
                         feedback.play(BoardSoundEvent.MOVE, preferences.soundEnabled, preferences.hapticsEnabled)
 
-                        if (moveStepIndex >= puzzle.movesUci.size) {
+                        if (isImmediateMate || moveStepIndex >= puzzle.movesUci.size) {
                             solved = true
                             solvedSessionIds = solvedSessionIds + puzzle.id
                             val delta = if (!failedOnce) {

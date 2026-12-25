@@ -463,6 +463,6 @@ class ContentDatabaseRepository(private val context: Context) {
 
     companion object {
         private const val DB_NAME = "chessme_content.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
     }
 }
