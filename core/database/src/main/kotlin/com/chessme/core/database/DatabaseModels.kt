@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class AppThemeId(val displayName: String, val isDark: Boolean) {
     PAPER_SAGE("Paper & Sage", false),
+    WARM_SEPIA("Warm Sepia", false),
     OBSIDIAN_AMBER("Obsidian", true),
     FOREST_CHAMPAGNE("Forest", true),
     POP_DUOTONE("Pop Duotone", false),
@@ -48,11 +49,20 @@ enum class CoordinatesMode(val displayName: String) {
 }
 
 @Serializable
+enum class SoundPackId(val displayName: String, val subtitle: String) {
+    CLASSIC_WOOD("Classic Wood", "Weighted Staunton on oak"),
+    TOURNAMENT_MARBLE("Stone & Marble", "Crisp mineral clack"),
+    MODERN_CLUB("Modern Crisp", "Tight studio tap"),
+    SOFT_FELT("Soft Felt", "Gentle cushioned wood")
+}
+
+@Serializable
 data class AppPreferences(
     val appTheme: AppThemeId = AppThemeId.PAPER_SAGE,
     val duotoneSwatch: DuotoneSwatch = DuotoneSwatch.ROSE,
     val boardPalette: BoardPaletteId = BoardPaletteId.SAGE,
     val pieceSet: PieceSetId = PieceSetId.CBURNETT,
+    val soundPack: SoundPackId = SoundPackId.CLASSIC_WOOD,
     val syncBoardWithTheme: Boolean = true,
     val hatchedDarkSquares: Boolean = false,
     val coordinatesMode: CoordinatesMode = CoordinatesMode.INSIDE,
@@ -65,6 +75,7 @@ data class AppPreferences(
 ) {
     fun effectiveBoardPalette(): BoardPaletteId = if (!syncBoardWithTheme) boardPalette else when (appTheme) {
         AppThemeId.PAPER_SAGE -> BoardPaletteId.SAGE
+        AppThemeId.WARM_SEPIA -> BoardPaletteId.WALNUT
         AppThemeId.OBSIDIAN_AMBER -> BoardPaletteId.WALNUT
         AppThemeId.FOREST_CHAMPAGNE -> BoardPaletteId.PINE
         AppThemeId.POP_DUOTONE -> when (duotoneSwatch) {

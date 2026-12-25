@@ -68,8 +68,10 @@ import com.chessme.core.database.ContentDatabaseRepository
 import com.chessme.core.database.CoordinatesMode
 import com.chessme.core.database.DuotoneSwatch
 import com.chessme.core.database.PieceSetId
+import com.chessme.core.database.SoundPackId
 import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.database.UserPreferencesRepository
+import com.chessme.core.designsystem.media.BoardFeedbackController
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
 import com.chessme.core.designsystem.components.ChessMeIconButton
@@ -94,6 +96,7 @@ fun YouProfileScreen(
     contentRepo: ContentDatabaseRepository,
     journalRepo: UserJournalRepository,
     prefsRepo: UserPreferencesRepository,
+    feedback: BoardFeedbackController,
     preferences: AppPreferences,
     revision: Long,
     onOpenPieceStudio: () -> Unit
@@ -307,8 +310,9 @@ fun YouProfileScreen(
                     }
                 }
 
-                // Row 1 of Themes (3 tiles)
+                // Row 1 of Themes (3 calm reading-first tiles: Paper & Sage, Warm Sepia, Obsidian)
                 val paperPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.PAPER_SAGE)) }
+                val sepiaPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.WARM_SEPIA)) }
                 val obsidianPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.OBSIDIAN_AMBER)) }
                 val forestPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.FOREST_CHAMPAGNE)) }
                 val popPal = remember(preferences.duotoneSwatch) {
@@ -327,6 +331,15 @@ fun YouProfileScreen(
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.PAPER_SAGE) } } }
 
                     ThemeTile(
+                        title = "Warm Sepia",
+                        bg = sepiaPal.pageBackground,
+                        fg = sepiaPal.primaryText,
+                        dots = listOf(sepiaPal.accent, sepiaPal.board.darkSquare),
+                        selected = preferences.appTheme == AppThemeId.WARM_SEPIA,
+                        modifier = Modifier.weight(1f)
+                    ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.WARM_SEPIA) } } }
+
+                    ThemeTile(
                         title = "Obsidian",
                         bg = obsidianPal.pageBackground,
                         fg = obsidianPal.primaryText,
@@ -334,22 +347,22 @@ fun YouProfileScreen(
                         selected = preferences.appTheme == AppThemeId.OBSIDIAN_AMBER,
                         modifier = Modifier.weight(1f)
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.OBSIDIAN_AMBER) } } }
+                }
 
+                // Row 2 of Themes (Forest, Pop Duotone with 4 accessible swatch dots, Midnight Glacier)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     ThemeTile(
                         title = "Forest",
                         bg = forestPal.pageBackground,
                         fg = forestPal.primaryText,
                         dots = listOf(forestPal.accent, forestPal.board.darkSquare),
                         selected = preferences.appTheme == AppThemeId.FOREST_CHAMPAGNE,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.FOREST_CHAMPAGNE) } } }
-                }
 
-                // Row 2 of Themes (Pop Duotone with 4 accessible swatch dots + Midnight Glacier, matched height)
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
                     val popSelected = preferences.appTheme == AppThemeId.POP_DUOTONE
                     Column(
                         modifier = Modifier
@@ -369,7 +382,7 @@ fun YouProfileScreen(
                                     }
                                 }
                             }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
@@ -384,7 +397,7 @@ fun YouProfileScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(34.dp)
+                                        .height(32.dp)
                                         .clip(CircleShape)
                                         .semantics { contentDescription = "Pop Duotone ${swatch.displayName}" }
                                         .clickable(role = Role.Button) {
@@ -402,7 +415,7 @@ fun YouProfileScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(18.dp)
+                                            .size(14.dp)
                                             .clip(CircleShape)
                                             .background(swatchColor)
                                             .then(
@@ -424,7 +437,7 @@ fun YouProfileScreen(
                     }
 
                     ThemeTile(
-                        title = "Midnight Glacier",
+                        title = "Glacier",
                         bg = glacierPal.pageBackground,
                         fg = glacierPal.primaryText,
                         dots = listOf(glacierPal.accent, glacierPal.board.darkSquare),
@@ -560,6 +573,60 @@ fun YouProfileScreen(
                     checked = preferences.soundEnabled,
                     onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(soundEnabled = v) } } }
                 )
+                if (preferences.soundEnabled) {
+                    Column(
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Board sound", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                            Text("Tap to preview", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SoundPackId.entries.forEach { pack ->
+                                val active = preferences.soundPack == pack
+                                val shortLabel = when (pack) {
+                                    SoundPackId.CLASSIC_WOOD -> "Wood"
+                                    SoundPackId.TOURNAMENT_MARBLE -> "Stone"
+                                    SoundPackId.MODERN_CLUB -> "Crisp"
+                                    SoundPackId.SOFT_FELT -> "Felt"
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(ChessMeRadii.control)
+                                        .background(if (active) palette.accentSoft else palette.raisedSurface)
+                                        .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
+                                        .clickable(role = Role.Button) {
+                                            feedback.previewPack(pack, preferences.hapticsEnabled)
+                                            scope.launch { prefsRepo.update { it.copy(soundPack = pack) } }
+                                        }
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        style = ChessMeTypography.labelMedium,
+                                        color = if (active) palette.accent else palette.primaryText,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "${preferences.soundPack.displayName} · ${preferences.soundPack.subtitle}",
+                            style = ChessMeTypography.bodySmall,
+                            color = palette.secondaryText
+                        )
+                    }
+                }
                 HairlineDivider()
                 TogglePrefRow(
                     title = "Tactile haptics",

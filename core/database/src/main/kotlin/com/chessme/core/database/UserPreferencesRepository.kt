@@ -19,6 +19,7 @@ class UserPreferencesRepository(private val context: Context) {
         val DUOTONE_SWATCH = stringPreferencesKey("duotone_swatch")
         val BOARD_PALETTE = stringPreferencesKey("board_palette")
         val PIECE_SET = stringPreferencesKey("piece_set")
+        val SOUND_PACK = stringPreferencesKey("sound_pack")
         val SYNC_BOARD = booleanPreferencesKey("sync_board")
         val HATCHED_SQUARES = booleanPreferencesKey("hatched_squares")
         val COORDINATES = stringPreferencesKey("coordinates")
@@ -36,6 +37,7 @@ class UserPreferencesRepository(private val context: Context) {
             duotoneSwatch = p[Keys.DUOTONE_SWATCH]?.let { runCatching { DuotoneSwatch.valueOf(it) }.getOrNull() } ?: DuotoneSwatch.ROSE,
             boardPalette = p[Keys.BOARD_PALETTE]?.let { runCatching { BoardPaletteId.valueOf(it) }.getOrNull() } ?: BoardPaletteId.SAGE,
             pieceSet = p[Keys.PIECE_SET]?.let { runCatching { PieceSetId.valueOf(it) }.getOrNull() } ?: PieceSetId.CBURNETT,
+            soundPack = p[Keys.SOUND_PACK]?.let { runCatching { SoundPackId.valueOf(it) }.getOrNull() } ?: SoundPackId.CLASSIC_WOOD,
             syncBoardWithTheme = p[Keys.SYNC_BOARD] ?: true,
             hatchedDarkSquares = p[Keys.HATCHED_SQUARES] ?: false,
             coordinatesMode = p[Keys.COORDINATES]?.let { runCatching { CoordinatesMode.valueOf(it) }.getOrNull() } ?: CoordinatesMode.INSIDE,
@@ -55,6 +57,7 @@ class UserPreferencesRepository(private val context: Context) {
                 duotoneSwatch = mutable[Keys.DUOTONE_SWATCH]?.let { runCatching { DuotoneSwatch.valueOf(it) }.getOrNull() } ?: DuotoneSwatch.ROSE,
                 boardPalette = mutable[Keys.BOARD_PALETTE]?.let { runCatching { BoardPaletteId.valueOf(it) }.getOrNull() } ?: BoardPaletteId.SAGE,
                 pieceSet = mutable[Keys.PIECE_SET]?.let { runCatching { PieceSetId.valueOf(it) }.getOrNull() } ?: PieceSetId.CBURNETT,
+                soundPack = mutable[Keys.SOUND_PACK]?.let { runCatching { SoundPackId.valueOf(it) }.getOrNull() } ?: SoundPackId.CLASSIC_WOOD,
                 syncBoardWithTheme = mutable[Keys.SYNC_BOARD] ?: true,
                 hatchedDarkSquares = mutable[Keys.HATCHED_SQUARES] ?: false,
                 coordinatesMode = mutable[Keys.COORDINATES]?.let { runCatching { CoordinatesMode.valueOf(it) }.getOrNull() } ?: CoordinatesMode.INSIDE,
@@ -70,6 +73,7 @@ class UserPreferencesRepository(private val context: Context) {
             mutable[Keys.DUOTONE_SWATCH] = next.duotoneSwatch.name
             mutable[Keys.BOARD_PALETTE] = next.boardPalette.name
             mutable[Keys.PIECE_SET] = next.pieceSet.name
+            mutable[Keys.SOUND_PACK] = next.soundPack.name
             mutable[Keys.SYNC_BOARD] = next.syncBoardWithTheme
             mutable[Keys.HATCHED_SQUARES] = next.hatchedDarkSquares
             mutable[Keys.COORDINATES] = next.coordinatesMode.name

@@ -220,104 +220,123 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
         AppThemeId.PAPER_SAGE -> ChessMePalette(
             themeId = AppThemeId.PAPER_SAGE,
             isDark = false,
-            pageBackground = Color(0xFFF7F4EE),
-            cardSurface = Color(0xFFFDFBF7),
-            raisedSurface = Color(0xFFEFE9DF),
-            hairline = Color(0xFF1F1B16).copy(alpha = 0.09f),
-            primaryText = Color(0xFF1F1B16),
-            secondaryText = Color(0xFF5E554A),
-            mutedText = Color(0xFF6B6257),
-            accent = Color(0xFF2A5C45),
-            onAccent = Color(0xFFFDFBF7),
-            accentSoft = Color(0xFFE5EFE9),
-            primaryButtonBg = Color(0xFF2A5C45),
-            primaryButtonFg = Color(0xFFFDFBF7),
-            positive = Color(0xFF2A5C45),
-            negative = Color(0xFFB93835),
+            pageBackground = Color(0xFFF2ECE1),
+            cardSurface = Color(0xFFF7F3EA),
+            raisedSurface = Color(0xFFE7DFD1),
+            hairline = Color(0xFF1B1A17).copy(alpha = 0.12f),
+            primaryText = Color(0xFF1B1A17),
+            secondaryText = Color(0xFF3D3830),
+            mutedText = Color(0xFF524B40),
+            accent = Color(0xFF1F513B),
+            onAccent = Color(0xFFF7F3EA),
+            accentSoft = Color(0xFFE0ECE5),
+            primaryButtonBg = Color(0xFF1F513B),
+            primaryButtonFg = Color(0xFFF7F3EA),
+            positive = Color(0xFF1F513B),
+            negative = Color(0xFFA82C2A),
+            board = boardColors
+        )
+        AppThemeId.WARM_SEPIA -> ChessMePalette(
+            themeId = AppThemeId.WARM_SEPIA,
+            isDark = false,
+            pageBackground = Color(0xFFECE2CE),
+            cardSurface = Color(0xFFF3EBDC),
+            raisedSurface = Color(0xFFE2D6BE),
+            hairline = Color(0xFF221B14).copy(alpha = 0.13f),
+            primaryText = Color(0xFF221B14),
+            secondaryText = Color(0xFF423629),
+            mutedText = Color(0xFF574838),
+            accent = Color(0xFF764319),
+            onAccent = Color(0xFFF7F2E8),
+            accentSoft = Color(0xFFE7D6C1),
+            primaryButtonBg = Color(0xFF764319),
+            primaryButtonFg = Color(0xFFF7F2E8),
+            positive = Color(0xFF2A5B3F),
+            negative = Color(0xFFA62E2B),
             board = boardColors
         )
         AppThemeId.OBSIDIAN_AMBER -> ChessMePalette(
             themeId = AppThemeId.OBSIDIAN_AMBER,
             isDark = true,
-            pageBackground = Color(0xFF141415),
-            cardSurface = Color(0xFF19191B),
-            raisedSurface = Color(0xFF232325),
-            hairline = Color(0xFFEDEDED).copy(alpha = 0.09f),
-            primaryText = Color(0xFFEDEDED),
-            secondaryText = Color(0xFFA1A1A6),
-            mutedText = Color(0xFF8D8D93),
-            accent = Color(0xFFD99B26),
-            onAccent = Color(0xFF141415),
-            accentSoft = Color(0xFF2C2314),
-            primaryButtonBg = Color(0xFFEDEDED),
-            primaryButtonFg = Color(0xFF141415),
-            positive = Color(0xFF4CC38A),
-            negative = Color(0xFFE06C68),
+            pageBackground = Color(0xFF1A1B1E),
+            cardSurface = Color(0xFF222428),
+            raisedSurface = Color(0xFF2B2E34),
+            hairline = Color(0xFFE6E3DC).copy(alpha = 0.12f),
+            primaryText = Color(0xFFE6E3DC),
+            secondaryText = Color(0xFFC4C2BA),
+            mutedText = Color(0xFFA5A49E),
+            accent = Color(0xFFE8AE42),
+            onAccent = Color(0xFF1A1B1E),
+            accentSoft = Color(0xFF332B1A),
+            primaryButtonBg = Color(0xFFE6E3DC),
+            primaryButtonFg = Color(0xFF1A1B1E),
+            positive = Color(0xFF59D199),
+            negative = Color(0xFFEA7A76),
             board = boardColors
         )
         AppThemeId.FOREST_CHAMPAGNE -> ChessMePalette(
             themeId = AppThemeId.FOREST_CHAMPAGNE,
             isDark = true,
-            pageBackground = Color(0xFF111815),
-            cardSurface = Color(0xFF17201C),
-            raisedSurface = Color(0xFF1F2B26),
-            hairline = Color(0xFFECE8DE).copy(alpha = 0.09f),
-            primaryText = Color(0xFFECE8DE),
-            secondaryText = Color(0xFFA8B3AC),
-            mutedText = Color(0xFF88978E),
-            accent = Color(0xFFDFD1B5),
-            onAccent = Color(0xFF111815),
-            accentSoft = Color(0xFF25352E),
-            primaryButtonBg = Color(0xFFDFD1B5),
-            primaryButtonFg = Color(0xFF111815),
-            positive = Color(0xFF34D399),
-            negative = Color(0xFFE06C68),
+            pageBackground = Color(0xFF161F1B),
+            cardSurface = Color(0xFF1D2823),
+            raisedSurface = Color(0xFF26342D),
+            hairline = Color(0xFFE5E7E1).copy(alpha = 0.12f),
+            primaryText = Color(0xFFE5E7E1),
+            secondaryText = Color(0xFFC0CBC3),
+            mutedText = Color(0xFFA1B1A6),
+            accent = Color(0xFFE5D6B8),
+            onAccent = Color(0xFF161F1B),
+            accentSoft = Color(0xFF2B3B33),
+            primaryButtonBg = Color(0xFFE5D6B8),
+            primaryButtonFg = Color(0xFF161F1B),
+            positive = Color(0xFF52DBA3),
+            negative = Color(0xFFEA7A76),
             board = boardColors
         )
         AppThemeId.POP_DUOTONE -> {
             val accentColor = when (prefs.duotoneSwatch) {
-                DuotoneSwatch.ROSE -> Color(0xFFA84251)
-                DuotoneSwatch.CYAN -> Color(0xFF1B727E)
-                DuotoneSwatch.OCHRE -> Color(0xFF8B6208)
-                DuotoneSwatch.SLATE -> Color(0xFF3D4B5E)
+                DuotoneSwatch.ROSE -> Color(0xFF9A3646)
+                DuotoneSwatch.CYAN -> Color(0xFF15636E)
+                DuotoneSwatch.OCHRE -> Color(0xFF7B5506)
+                DuotoneSwatch.SLATE -> Color(0xFF334155)
             }
             ChessMePalette(
                 themeId = AppThemeId.POP_DUOTONE,
                 isDark = false,
-                pageBackground = Color(0xFFFAFAFA),
-                cardSurface = Color(0xFFFFFFFF),
-                raisedSurface = Color(0xFFF2F2F2),
-                hairline = Color(0xFF171717).copy(alpha = 0.10f),
-                primaryText = Color(0xFF171717),
-                secondaryText = Color(0xFF525252),
-                mutedText = Color(0xFF666666),
+                pageBackground = Color(0xFFF3F2EF),
+                cardSurface = Color(0xFFF9F8F6),
+                raisedSurface = Color(0xFFE9E7E2),
+                hairline = Color(0xFF181818).copy(alpha = 0.12f),
+                primaryText = Color(0xFF181818),
+                secondaryText = Color(0xFF3A3A3A),
+                mutedText = Color(0xFF525252),
                 accent = accentColor,
-                onAccent = Color(0xFFFFFFFF),
-                accentSoft = accentColor.copy(alpha = 0.10f),
-                primaryButtonBg = Color(0xFF171717),
-                primaryButtonFg = Color(0xFFFFFFFF),
-                positive = Color(0xFF15803D),
-                negative = Color(0xFFB91C1C),
+                onAccent = Color(0xFFF9F8F6),
+                accentSoft = accentColor.copy(alpha = 0.11f),
+                primaryButtonBg = Color(0xFF181818),
+                primaryButtonFg = Color(0xFFF9F8F6),
+                positive = Color(0xFF157038),
+                negative = Color(0xFFA81B1B),
                 board = boardColors
             )
         }
         AppThemeId.MIDNIGHT_GLACIER -> ChessMePalette(
             themeId = AppThemeId.MIDNIGHT_GLACIER,
             isDark = true,
-            pageBackground = Color(0xFF0E131B),
-            cardSurface = Color(0xFF141B26),
-            raisedSurface = Color(0xFF1C2636),
-            hairline = Color(0xFFEEF0F5).copy(alpha = 0.09f),
-            primaryText = Color(0xFFEEF0F5),
-            secondaryText = Color(0xFFA3A9B8),
-            mutedText = Color(0xFF8790A6),
-            accent = Color(0xFF6B9CE8),
-            onAccent = Color(0xFF0E131B),
-            accentSoft = Color(0xFF1B2B45),
-            primaryButtonBg = Color(0xFFEEF0F5),
-            primaryButtonFg = Color(0xFF0E131B),
-            positive = Color(0xFF4CC38A),
-            negative = Color(0xFFEB5A5F),
+            pageBackground = Color(0xFF151B26),
+            cardSurface = Color(0xFF1C2433),
+            raisedSurface = Color(0xFF253044),
+            hairline = Color(0xFFE6EAF2).copy(alpha = 0.12f),
+            primaryText = Color(0xFFE6EAF2),
+            secondaryText = Color(0xFFC2CBD9),
+            mutedText = Color(0xFFA0ACC2),
+            accent = Color(0xFF7EB0F5),
+            onAccent = Color(0xFF151B26),
+            accentSoft = Color(0xFF21324F),
+            primaryButtonBg = Color(0xFFE6EAF2),
+            primaryButtonFg = Color(0xFF151B26),
+            positive = Color(0xFF59D199),
+            negative = Color(0xFFF06C71),
             board = boardColors
         )
     }
@@ -362,35 +381,35 @@ object ChessMeTypography {
     val bodyMedium = TextStyle(
         fontFamily = InstrumentSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 15.sp,
+        lineHeight = 23.sp
     )
     val bodySmall = TextStyle(
         fontFamily = InstrumentSansFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
         fontFeatureSettings = "tnum"
     )
     val labelMedium = TextStyle(
         fontFamily = InstrumentSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         fontFeatureSettings = "tnum"
     )
     val monoMedium = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
         fontFeatureSettings = "tnum, zero"
     )
     val monoSmall = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 15.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 16.sp,
         fontFeatureSettings = "tnum, zero"
     )
     val clockLarge = TextStyle(

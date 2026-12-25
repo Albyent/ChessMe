@@ -230,6 +230,10 @@ fun ChessMeRootApp(
     val layoutDirection = LocalLayoutDirection.current
     val revision by container.journalRepo.revision.collectAsStateWithLifecycle()
 
+    androidx.compose.runtime.LaunchedEffect(preferences.soundPack) {
+        container.feedback.soundPack = preferences.soundPack
+    }
+
     var currentTabOrdinal by rememberSaveable { mutableStateOf(ChessMeTab.LEARN.ordinal) }
     val currentTab = ChessMeTab.entries.getOrElse(currentTabOrdinal) { ChessMeTab.LEARN }
     var backStack by rememberSaveable(stateSaver = BackStackSaver) {
@@ -327,6 +331,7 @@ fun ChessMeRootApp(
                         contentRepo = container.contentRepo,
                         journalRepo = container.journalRepo,
                         prefsRepo = container.prefsRepo,
+                        feedback = container.feedback,
                         preferences = preferences,
                         revision = revision,
                         onOpenPieceStudio = { push(ChessMeRoute.PieceStudio) }

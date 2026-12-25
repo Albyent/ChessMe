@@ -532,7 +532,7 @@ internal fun MasterclassPlayerScreen(
                                 Text(wif.label, style = ChessMeTypography.titleMedium, color = palette.negative)
                                 Text("Back to main", style = ChessMeTypography.labelMedium, color = palette.accent, modifier = Modifier.clickable { activeWhatIf = null })
                             }
-                            Text(wif.commentary, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(wif.commentary, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChessMeSecondaryButton("Prev", enabled = whatIfPly > 0, onClick = { whatIfPly = (whatIfPly - 1).coerceAtLeast(0) }, modifier = Modifier.weight(1f).height(38.dp))
                                 ChessMeSecondaryButton(
@@ -548,7 +548,7 @@ internal fun MasterclassPlayerScreen(
                                 Text("Frame ${frameIdx + 1} of ${mc.frames.size}", style = ChessMeTypography.monoSmall, color = palette.mutedText)
                             }
                             Text(activeFrame.headline, style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                            Text(activeFrame.body, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(activeFrame.body, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
 
                             if (activeFrame.whatIfs.isNotEmpty()) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -613,7 +613,7 @@ internal fun MasterclassPlayerScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (contrastTab == 0) {
                             Text("Why ${mc.contrast.badMoveSan} fails", style = ChessMeTypography.titleMedium, color = palette.negative)
-                            Text(mc.contrast.badExplanation, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(mc.contrast.badExplanation, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                             if (badLinePositions.size > 2) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     ChessMeSecondaryButton("Start", onClick = { badLinePly = 1 }, modifier = Modifier.weight(1f).height(36.dp))
@@ -627,7 +627,7 @@ internal fun MasterclassPlayerScreen(
                             }
                         } else {
                             Text("Why ${mc.contrast.goodMoveSan} works", style = ChessMeTypography.titleMedium, color = palette.positive)
-                            Text(mc.contrast.goodExplanation, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(mc.contrast.goodExplanation, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         }
                     }
                 }
@@ -636,7 +636,7 @@ internal fun MasterclassPlayerScreen(
                 HairlineCard(modifier = Modifier.padding(bottom = 12.dp), accentBorder = palette.accent.copy(alpha = 0.4f)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Check your understanding", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                        Text(mc.contrast.whyQuestion, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        Text(mc.contrast.whyQuestion, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         mc.contrast.whyOptions.forEachIndexed { idx, opt ->
                             val isSelected = selectedWhyOption == idx
                             val isRight = idx == mc.contrast.correctOptionIndex
@@ -694,7 +694,7 @@ internal fun MasterclassPlayerScreen(
                             Text(curDrill?.title ?: "Drill", style = ChessMeTypography.titleMedium, color = palette.primaryText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${drillIdx + 1} / ${mc.drills.size}", style = ChessMeTypography.monoSmall, color = palette.accent)
                         }
-                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMeSecondaryButton("Hint", leadingIcon = Icons.Outlined.Lightbulb, onClick = { drillShowHint = true }, modifier = Modifier.weight(1f).height(38.dp))
                             ChessMeSecondaryButton(
@@ -744,7 +744,7 @@ internal fun MasterclassPlayerScreen(
                             Text("Thematic GM Sparring", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                             Text("$sparringUserMoves / ${mc.sparring.minUserMoves} moves", style = ChessMeTypography.monoSmall, color = if (sparringObjectiveMet) palette.positive else palette.accent)
                         }
-                        Text(mc.sparring.goal, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        Text(mc.sparring.goal, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         if (coachHintStage >= 1) {
                             Text("GM Plan: ${mc.sparring.coachPlanHint}", style = ChessMeTypography.bodySmall, color = palette.accent)
                         }

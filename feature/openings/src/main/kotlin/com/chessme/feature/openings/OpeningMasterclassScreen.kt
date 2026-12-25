@@ -440,7 +440,7 @@ fun OpeningMasterclassScreen(
                                     modifier = Modifier.clickable { activeWhatIf = null }
                                 )
                             }
-                            Text(wif.commentary, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(wif.commentary, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChessMeSecondaryButton(
                                     text = "Prev",
@@ -476,7 +476,7 @@ fun OpeningMasterclassScreen(
                                 }
                             }
                             Text(activeFrame.headline, style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                            Text(activeFrame.body, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                            Text(activeFrame.body, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
 
                             if (activeFrame.whatIfs.isNotEmpty()) {
                                 FlowRow(
@@ -558,7 +558,7 @@ fun OpeningMasterclassScreen(
                                 color = palette.accent
                             )
                         }
-                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMeSecondaryButton(
                                 text = "Hint",
@@ -615,7 +615,7 @@ fun OpeningMasterclassScreen(
                             Text("Thematic sparring", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                             Text("$sparringUserMoves / 4 moves", style = ChessMeTypography.monoSmall, color = palette.accent)
                         }
-                        Text(chapter.sparringGoal, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        Text(chapter.sparringGoal, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         if (showCoachHintLevel >= 1) {
                             Text(
                                 "GM Plan: ${chapter.sparringCoachHint}",
@@ -664,7 +664,7 @@ fun OpeningMasterclassScreen(
                         chapter.keyIdeas.forEach { idea ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                                 Icon(Icons.Outlined.CheckCircle, null, tint = palette.accent, modifier = Modifier.size(16.dp).padding(top = 2.dp))
-                                Text(idea, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                                Text(idea, style = ChessMeTypography.bodySmall, color = palette.primaryText)
                             }
                         }
                     }

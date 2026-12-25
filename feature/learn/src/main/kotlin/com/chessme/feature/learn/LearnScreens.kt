@@ -269,7 +269,8 @@ fun LearnHomeScreen(
                             text = "${featuredLesson.subtitle} · Stage $featuredStep of 5",
                             style = ChessMeTypography.bodySmall,
                             color = palette.secondaryText,
-                            maxLines = 2
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
