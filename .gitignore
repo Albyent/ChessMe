@@ -15,3 +15,4 @@
 /keystore.properties
 *.jks
 *.keystore
+core/engine/src/main/jniLibs/*/libstockfish.so

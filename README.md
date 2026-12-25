@@ -29,13 +29,16 @@ Multi-module Gradle project (`compileSdk 35`, `minSdk 26`, JDK 21):
 ## Building from Source
 
 ```bash
-# Run unit tests and Android Lint
+# 1. Fetch official Stockfish 19 Android binaries into core/engine/src/main/jniLibs/
+./scripts/fetch_stockfish.sh
+
+# 2. Run unit tests and Android Lint
 ./gradlew :core:chess:test :core:coach:test testDebugUnitTest lintDebug
 
-# Build debug APK
+# 3. Build debug APK
 ./gradlew assembleDebug
 
-# Build signed release APK (copy keystore.properties.example -> keystore.properties first)
+# 4. Build signed release APK (copy keystore.properties.example -> keystore.properties first)
 ./gradlew assembleRelease
 ```
 
