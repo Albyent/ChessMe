@@ -34,7 +34,7 @@ enum class BoardPaletteId(val displayName: String) {
 @Serializable
 enum class PieceSetId(val displayName: String, val subtitle: String) {
     CBURNETT("CBurnett", "Sculpted classic Staunton"),
-    POP_STICKER("Pop Sticker", "Bold die-cut white halo"),
+    POP_STICKER("Pop Sticker", "Chunky die-cut pop sticker"),
     KOSAL("Kosal", "Sharp geometric modern"),
     MERIDA("Merida", "Carved tournament woodcut"),
     ALPHA("Alpha", "Clean bold club silhouette")

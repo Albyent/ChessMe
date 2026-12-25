@@ -1,81 +1,50 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
-    android:viewportWidth="53.00"
-    android:viewportHeight="53.00">
-    <group android:translateX="4.000" android:translateY="4.000">
-        <path
-            android:pathData="M9 39h27v-3H9zm3-3v-4h21v4zm-1-22V9h4v2h5V9h5v2h5V9h4v5"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="m34 14-3 3H14l-3-3"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M31 17v12.5H14V17"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="m31 29.5 1.5 2.5h-20l1.5-2.5"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M11 14h23"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M9 39h27v-3H9zm3-3v-4h21v4zm-1-22V9h4v2h5V9h5v2h5V9h4v5"
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="butt"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="m34 14-3 3H14l-3-3"
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M31 17v12.5H14V17"
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="butt"
-            android:strokeLineJoin="miter"/>
-        <path
-            android:pathData="m31 29.5 1.5 2.5h-20l1.5-2.5"
-            android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M11 14h23"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="miter"/>
-    </group>
+    android:viewportWidth="56.00"
+    android:viewportHeight="56.00">
+    <!-- Crisp white die-cut sticker outer halo -->
+    <path
+        android:pathData="M 16.2,10.6 L 21.6,10.6 L 21.6,14.8 L 25.2,14.8 L 25.2,10.6 L 30.8,10.6 L 30.8,14.8 L 34.4,14.8 L 34.4,10.6 L 39.8,10.6 L 39.8,21.0 L 16.2,21.0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 18.8,21.0 L 37.2,21.0 L 38.6,34.0 C 41.2,35.6 43.2,37.4 43.2,39.8 L 12.8,39.8 C 12.8,37.4 14.8,35.6 17.4,34.0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 12.8,39.8 Q 28.0,42.4 43.2,39.8 L 43.2,44.6 Q 28.0,47.6 12.8,44.6 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Bespoke Really Bad Chess / Pop Sticker piece artwork -->
+    <path
+        android:pathData="M 18.8,21.0 L 37.2,21.0 L 38.6,34.0 C 41.2,35.6 43.2,37.4 43.2,39.8 L 12.8,39.8 C 12.8,37.4 14.8,35.6 17.4,34.0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 16.2,10.6 L 21.6,10.6 L 21.6,14.8 L 25.2,14.8 L 25.2,10.6 L 30.8,10.6 L 30.8,14.8 L 34.4,14.8 L 34.4,10.6 L 39.8,10.6 L 39.8,21.0 L 16.2,21.0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 12.8,39.8 Q 28.0,42.4 43.2,39.8 L 43.2,44.6 Q 28.0,47.6 12.8,44.6 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.85"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
 </vector>

@@ -1,22 +1,56 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
-    android:viewportWidth="53.00"
-    android:viewportHeight="53.00">
-    <group android:translateX="4.000" android:translateY="4.000">
-        <path
-            android:pathData="M22.5 9a4 4 0 0 0-3.22 6.38 6.48 6.48 0 0 0-.87 10.65c-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47a6.46 6.46 0 0 0-.87-10.65A4.01 4.01 0 0 0 22.5 9z"
-            android:fillColor="#FFFFFFFF"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5.80"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-        <path
-            android:pathData="M22.5 9a4 4 0 0 0-3.22 6.38 6.48 6.48 0 0 0-.87 10.65c-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47a6.46 6.46 0 0 0-.87-10.65A4.01 4.01 0 0 0 22.5 9z"
-            android:fillColor="#FF000000"
-            android:strokeColor="#FF000000"
-            android:strokeWidth="2.03"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"/>
-    </group>
+    android:viewportWidth="56.00"
+    android:viewportHeight="56.00">
+    <!-- Crisp white die-cut sticker outer halo -->
+    <path
+        android:pathData="M 22.20,18.20 a 5.80,5.80 0 1,0 11.60,0 a 5.80,5.80 0 1,0 -11.60,0 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 23.4,23.2 C 20.6,27.4 17.6,32.6 16.6,39.2 L 39.4,39.2 C 38.4,32.6 35.4,27.4 32.6,23.2 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 16.4,39.2 L 39.6,39.2 L 39.6,43.2 C 39.6,45.2 37.8,46.4 35.4,46.4 L 20.6,46.4 C 18.2,46.4 16.4,45.2 16.4,43.2 Z"
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.80"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <!-- Bespoke Really Bad Chess / Pop Sticker piece artwork -->
+    <path
+        android:pathData="M 23.4,23.2 C 20.6,27.4 17.6,32.6 16.6,39.2 L 39.4,39.2 C 38.4,32.6 35.4,27.4 32.6,23.2 Z"
+        android:fillColor="#FF141414"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 22.20,18.20 a 5.80,5.80 0 1,0 11.60,0 a 5.80,5.80 0 1,0 -11.60,0 Z"
+        android:fillColor="#FF141414"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 16.4,39.2 L 39.6,39.2 L 39.6,43.2 C 39.6,45.2 37.8,46.4 35.4,46.4 L 20.6,46.4 C 18.2,46.4 16.4,45.2 16.4,43.2 Z"
+        android:fillColor="#FF141414"
+        android:strokeColor="#FF141414"
+        android:strokeWidth="2.00"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
+    <path
+        android:pathData="M 17.6,39.2 L 38.4,39.2"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.30"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"/>
 </vector>

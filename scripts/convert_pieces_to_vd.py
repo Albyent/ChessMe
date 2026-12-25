@@ -299,8 +299,9 @@ for c in ("w", "b"):
         pl = p.lower()
         # 1. Exact CBurnett Classic
         convert_svg_to_vd(f"{BASE}/cburnett/{c}{p}.svg", f"{OUT_DIR}/piece_cburnett_{c}{pl}.xml", is_white, sticker=False)
-        # 2. Exact Pop Sticker (CBurnett + thick die-cut white halo + bold stroke)
-        convert_svg_to_vd(f"{BASE}/cburnett/{c}{p}.svg", f"{OUT_DIR}/piece_sticker_{c}{pl}.xml", is_white, sticker=True)
+        # 2. Bespoke Pop Sticker (chunky flat-vector Really Bad Chess style + white die-cut halo)
+        import generate_pop_sticker_pieces
+        generate_pop_sticker_pieces.write_piece(c, p)
         # 3. Kosal Modern Geometric
         convert_svg_to_vd(f"{BASE}/kosal/{c}{p}.svg", f"{OUT_DIR}/piece_kosal_{c}{pl}.xml", is_white, sticker=False)
         # 4. Merida Classic Carved
