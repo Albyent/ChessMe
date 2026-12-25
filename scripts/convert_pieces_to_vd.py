@@ -115,13 +115,29 @@ def parse_transform(t_str):
             res["ty"] = f
     return res
 
-def extract_elements(elem, inherited, is_white_piece):
+def parse_css_classes(root):
+    """Extracts .className{...} rules from any <style> tags in the SVG."""
+    rules = {}
+    for elem in root.iter():
+        tag = elem.tag.replace(NS, "")
+        if tag == "style" and elem.text:
+            for m in re.finditer(r"\.([A-Za-z0-9_-]+)\s*\{([^}]*)\}", elem.text):
+                cls = m.group(1).strip()
+                rules[cls] = parse_style(m.group(2))
+    return rules
+
+def extract_elements(elem, inherited, is_white_piece, css_classes=None):
     """Recursively extracts vector items (groups & paths) cleanly."""
     tag = elem.tag.replace(NS, "")
-    if tag in ("defs", "linearGradient", "radialGradient", "metadata", "title", "desc", "clipPath"):
+    if tag in ("defs", "linearGradient", "radialGradient", "metadata", "title", "desc", "clipPath", "style"):
         return []
 
     cur = dict(inherited)
+    if css_classes:
+        for cls in elem.attrib.get("class", "").split():
+            if cls in css_classes:
+                for k, v in css_classes[cls].items():
+                    cur[k] = v
     style = parse_style(elem.attrib.get("style", ""))
     for k in ("fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "fill-rule", "opacity", "fill-opacity", "stroke-opacity"):
         if k in elem.attrib:
@@ -134,7 +150,7 @@ def extract_elements(elem, inherited, is_white_piece):
     if tag in ("svg", "g"):
         children = []
         for ch in elem:
-            children.extend(extract_elements(ch, cur, is_white_piece))
+            children.extend(extract_elements(ch, cur, is_white_piece, css_classes))
         if transform:
             return [("group", transform, children)]
         return children
@@ -241,7 +257,8 @@ def convert_svg_to_vd(svg_path, out_path, is_white_piece, sticker=False, merida_
     root = tree.getroot()
     vb = root.attrib.get("viewBox", "0 0 45 45").split()
     vx, vy, vw, vh = [float(x) for x in vb]
-    items = extract_elements(root, {}, is_white_piece)
+    css_classes = parse_css_classes(root)
+    items = extract_elements(root, {}, is_white_piece, css_classes)
 
     pad = 4.0 if sticker else 0.0
     final_w = vw + pad * 2

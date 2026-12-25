@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -239,7 +241,7 @@ fun YouProfileScreen(
                 StatColumn(
                     label = "Streak",
                     value = "${stats.dailyStreakDays}d",
-                    delta = "${stats.totalXp} xp",
+                    delta = "${stats.totalXp} XP",
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -343,12 +345,16 @@ fun YouProfileScreen(
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.FOREST_CHAMPAGNE) } } }
                 }
 
-                // Row 2 of Themes (Pop Duotone with 4 accessible swatch dots + Midnight Glacier)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Row 2 of Themes (Pop Duotone with 4 accessible swatch dots + Midnight Glacier, matched height)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     val popSelected = preferences.appTheme == AppThemeId.POP_DUOTONE
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .clip(ChessMeRadii.control)
                             .background(popPal.pageBackground)
                             .border(
@@ -422,7 +428,7 @@ fun YouProfileScreen(
                         fg = glacierPal.primaryText,
                         dots = listOf(glacierPal.accent, glacierPal.board.darkSquare),
                         selected = preferences.appTheme == AppThemeId.MIDNIGHT_GLACIER,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.MIDNIGHT_GLACIER) } } }
                 }
 

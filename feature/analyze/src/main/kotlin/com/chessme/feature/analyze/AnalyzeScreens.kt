@@ -187,7 +187,11 @@ fun AnalyzeHubScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Saved games", style = ChessMeTypography.sectionTitle, color = palette.primaryText)
-            Text("${games.size} games", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+            Text(
+                "${games.size} ${if (games.size == 1) "game" else "games"}",
+                style = ChessMeTypography.monoSmall,
+                color = palette.mutedText
+            )
         }
 
         if (games.isEmpty()) {
