@@ -15,14 +15,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -46,6 +50,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +70,7 @@ import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.database.UserPreferencesRepository
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
+import com.chessme.core.designsystem.components.ChessMeIconButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
 import com.chessme.core.designsystem.components.HairlineCard
@@ -71,6 +79,7 @@ import com.chessme.core.designsystem.theme.ChessMeRadii
 import com.chessme.core.designsystem.theme.ChessMeTypography
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import com.chessme.core.designsystem.theme.boardColorsFor
+import com.chessme.core.designsystem.theme.buildChessMePalette
 import kotlinx.coroutines.launch
 
 /**
@@ -94,9 +103,13 @@ fun YouProfileScreen(
 
     val allLessons = remember { contentRepo.getAllLessons() }
     val stats = remember(revision) { journalRepo.getUserStats(allLessons) }
-    var backupBanner by remember { mutableStateOf<String?>(null) }
+
     var showRestoreDialog by remember { mutableStateOf(false) }
     var restoreJson by remember { mutableStateOf("") }
+    var restoreError by remember { mutableStateOf<String?>(null) }
+    var backupBanner by remember { mutableStateOf<String?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var draftName by remember(preferences.profileName) { mutableStateOf(preferences.profileName) }
 
     val weakestPillar = remember(stats) {
         val pairs = listOf(
@@ -120,13 +133,24 @@ fun YouProfileScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        // Profile Header
+        // Profile Header (tappable to rename local profile)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(ChessMeRadii.control)
+                    .clickable(role = Role.Button) {
+                        draftName = preferences.profileName
+                        showRenameDialog = true
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -140,38 +164,43 @@ fun YouProfileScreen(
                         color = palette.onAccent
                     )
                 }
-                Column {
-                    Text(preferences.profileName, style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            preferences.profileName,
+                            style = ChessMeTypography.headlineMedium,
+                            color = palette.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit profile name",
+                            tint = palette.mutedText,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     Text("Offline chess journal", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable {
-                            val jsonBackup = journalRepo.exportBackupJson(preferences, allLessons)
-                            clipboard.setText(AnnotatedString(jsonBackup))
-                            backupBanner = "Offline JSON backup copied to clipboard."
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Download, contentDescription = "Export JSON backup", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable { showRestoreDialog = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Upload, contentDescription = "Restore JSON backup", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Download,
+                    contentDescription = "Export JSON backup",
+                    onClick = {
+                        val jsonBackup = journalRepo.exportBackupJson(preferences, allLessons)
+                        clipboard.setText(AnnotatedString(jsonBackup))
+                        backupBanner = "Offline JSON backup copied to clipboard"
+                    }
+                )
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Upload,
+                    contentDescription = "Restore JSON backup",
+                    onClick = {
+                        restoreError = null
+                        showRestoreDialog = true
+                    }
+                )
             }
         }
 
@@ -277,128 +306,168 @@ fun YouProfileScreen(
                 }
 
                 // Row 1 of Themes (3 tiles)
+                val paperPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.PAPER_SAGE)) }
+                val obsidianPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.OBSIDIAN_AMBER)) }
+                val forestPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.FOREST_CHAMPAGNE)) }
+                val popPal = remember(preferences.duotoneSwatch) {
+                    buildChessMePalette(AppPreferences(appTheme = AppThemeId.POP_DUOTONE, duotoneSwatch = preferences.duotoneSwatch))
+                }
+                val glacierPal = remember { buildChessMePalette(AppPreferences(appTheme = AppThemeId.MIDNIGHT_GLACIER)) }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeTile(
                         title = "Paper & Sage",
-                        bg = Color(0xFFF7F4EE),
-                        fg = Color(0xFF1F1B16),
-                        dots = listOf(Color(0xFF2A5C45), Color(0xFFECE8D9)),
+                        bg = paperPal.pageBackground,
+                        fg = paperPal.primaryText,
+                        dots = listOf(paperPal.accent, paperPal.board.lightSquare),
                         selected = preferences.appTheme == AppThemeId.PAPER_SAGE,
                         modifier = Modifier.weight(1f)
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.PAPER_SAGE) } } }
 
                     ThemeTile(
                         title = "Obsidian",
-                        bg = Color(0xFF141415),
-                        fg = Color(0xFFEDEDED),
-                        dots = listOf(Color(0xFFD99B26), Color(0xFFA67B5B)),
+                        bg = obsidianPal.pageBackground,
+                        fg = obsidianPal.primaryText,
+                        dots = listOf(obsidianPal.accent, obsidianPal.board.darkSquare),
                         selected = preferences.appTheme == AppThemeId.OBSIDIAN_AMBER,
                         modifier = Modifier.weight(1f)
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.OBSIDIAN_AMBER) } } }
 
                     ThemeTile(
                         title = "Forest",
-                        bg = Color(0xFF111815),
-                        fg = Color(0xFFECE8DE),
-                        dots = listOf(Color(0xFFDFD1B5), Color(0xFF3F5E4B)),
+                        bg = forestPal.pageBackground,
+                        fg = forestPal.primaryText,
+                        dots = listOf(forestPal.accent, forestPal.board.darkSquare),
                         selected = preferences.appTheme == AppThemeId.FOREST_CHAMPAGNE,
                         modifier = Modifier.weight(1f)
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.FOREST_CHAMPAGNE) } } }
                 }
 
-                // Row 2 of Themes (Pop Duotone with 4 selectable dots + Midnight Glacier)
+                // Row 2 of Themes (Pop Duotone with 4 accessible swatch dots + Midnight Glacier)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val popSelected = preferences.appTheme == AppThemeId.POP_DUOTONE
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(ChessMeRadii.control)
-                            .background(Color(0xFFFAFAFA))
+                            .background(popPal.pageBackground)
                             .border(
                                 width = if (popSelected) 1.5.dp else 1.dp,
                                 color = if (popSelected) palette.accent else palette.hairline,
                                 shape = ChessMeRadii.control
                             )
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 scope.launch {
                                     prefsRepo.update {
-                                        it.copy(
-                                            appTheme = AppThemeId.POP_DUOTONE,
-                                            hatchedDarkSquares = true
-                                        )
+                                        it.copy(appTheme = AppThemeId.POP_DUOTONE, hatchedDarkSquares = true)
                                     }
                                 }
                             }
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                DuotoneSwatch.ROSE to Color(0xFFC96A76),
-                                DuotoneSwatch.CYAN to Color(0xFF2B9AA8),
-                                DuotoneSwatch.OCHRE to Color(0xFFD4A12A),
-                                DuotoneSwatch.SLATE to Color(0xFF5D6B7E)
-                            ).forEach { (swatch, color) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            DuotoneSwatch.entries.forEach { swatch ->
+                                val swatchColor = buildChessMePalette(
+                                    AppPreferences(appTheme = AppThemeId.POP_DUOTONE, duotoneSwatch = swatch)
+                                ).accent
+                                val isCurrentSwatch = popSelected && preferences.duotoneSwatch == swatch
                                 Box(
                                     modifier = Modifier
-                                        .size(14.dp)
+                                        .sizeIn(minWidth = 34.dp, minHeight = 34.dp)
                                         .clip(CircleShape)
-                                        .background(color)
-                                        .then(
-                                            if (popSelected && preferences.duotoneSwatch == swatch) {
-                                                Modifier.border(1.5.dp, Color(0xFF141415), CircleShape)
-                                            } else Modifier
-                                        )
-                                        .clickable {
+                                        .semantics { contentDescription = "Pop Duotone ${swatch.displayName}" }
+                                        .clickable(role = Role.Button) {
                                             scope.launch {
                                                 prefsRepo.update {
-                                                    it.copy(appTheme = AppThemeId.POP_DUOTONE, duotoneSwatch = swatch)
+                                                    it.copy(
+                                                        appTheme = AppThemeId.POP_DUOTONE,
+                                                        duotoneSwatch = swatch,
+                                                        hatchedDarkSquares = true
+                                                    )
                                                 }
                                             }
-                                        }
-                                )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .then(
+                                                if (isCurrentSwatch) Modifier.border(2.dp, popPal.primaryText, CircleShape)
+                                                else Modifier
+                                            )
+                                    )
+                                }
                             }
                         }
-                        Text("Pop Duotone", style = ChessMeTypography.bodySmall, color = Color(0xFF171717))
+                        Text(
+                            "Pop Duotone",
+                            style = ChessMeTypography.bodySmall,
+                            color = popPal.primaryText,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     ThemeTile(
                         title = "Midnight Glacier",
-                        bg = Color(0xFF0E131B),
-                        fg = Color(0xFFEEF0F5),
-                        dots = listOf(Color(0xFF6B9CE8), Color(0xFF5A7494)),
+                        bg = glacierPal.pageBackground,
+                        fg = glacierPal.primaryText,
+                        dots = listOf(glacierPal.accent, glacierPal.board.darkSquare),
                         selected = preferences.appTheme == AppThemeId.MIDNIGHT_GLACIER,
                         modifier = Modifier.weight(1f)
                     ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.MIDNIGHT_GLACIER) } } }
                 }
 
-                // Board Palette Swatches
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BoardPaletteId.entries.take(6).forEach { bp ->
+                // All 8 Board Palette Swatches with 40dp+ hit targets & semantics
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                        Text(
+                            preferences.effectiveBoardPalette().displayName,
+                            style = ChessMeTypography.monoSmall,
+                            color = palette.mutedText
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(BoardPaletteId.entries) { bp ->
                             val bc = boardColorsFor(bp)
                             val active = preferences.effectiveBoardPalette() == bp
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(bc.darkSquare)
-                                    .border(
-                                        width = if (active) 2.dp else 1.dp,
-                                        color = if (active) palette.accent else palette.hairline,
-                                        shape = CircleShape
-                                    )
-                                    .clickable {
+                                    .semantics { contentDescription = "${bp.displayName} board palette" }
+                                    .clickable(role = Role.Button) {
                                         scope.launch {
                                             prefsRepo.update { it.copy(boardPalette = bp, syncBoardWithTheme = false) }
                                         }
-                                    }
-                            )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(bc.darkSquare)
+                                        .border(
+                                            width = if (active) 2.5.dp else 1.dp,
+                                            color = if (active) palette.accent else palette.hairline,
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -410,12 +479,22 @@ fun YouProfileScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Piece style", style = ChessMeTypography.labelMedium, color = palette.primaryText)
-                    Text(
-                        "5 sets →",
-                        style = ChessMeTypography.monoSmall,
-                        color = palette.accent,
-                        modifier = Modifier.clickable(onClick = onOpenPieceStudio)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .sizeIn(minHeight = 36.dp)
+                            .clip(ChessMeRadii.tag)
+                            .clickable(role = Role.Button, onClick = onOpenPieceStudio)
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "5 sets →",
+                            style = ChessMeTypography.monoSmall,
+                            color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -506,19 +585,60 @@ fun YouProfileScreen(
         }
     }
 
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Profile name", style = ChessMeTypography.headlineMedium) },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { if (it.length <= 24) draftName = it },
+                    placeholder = { Text("Your name on saved games & PGNs") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val cleaned = draftName.trim()
+                    if (cleaned.isNotEmpty()) {
+                        scope.launch { prefsRepo.update { it.copy(profileName = cleaned) } }
+                    }
+                    showRenameDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showRestoreDialog) {
         AlertDialog(
             onDismissRequest = { showRestoreDialog = false },
             title = { Text("Restore offline backup", style = ChessMeTypography.headlineMedium) },
             text = {
-                OutlinedTextField(
-                    value = restoreJson,
-                    onValueChange = { restoreJson = it },
-                    placeholder = { Text("Paste exported ChessMe JSON backup") },
-                    minLines = 4,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Restoring updates your local stats, theme preferences, lessons, and saved games.",
+                        style = ChessMeTypography.bodySmall,
+                        color = palette.secondaryText
+                    )
+                    OutlinedTextField(
+                        value = restoreJson,
+                        onValueChange = {
+                            restoreJson = it
+                            restoreError = null
+                        },
+                        placeholder = { Text("Paste exported ChessMe JSON backup") },
+                        minLines = 4,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (restoreError != null) {
+                        Text(restoreError!!, style = ChessMeTypography.bodySmall, color = palette.negative)
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -526,10 +646,11 @@ fun YouProfileScreen(
                     if (res.isSuccess) {
                         val importedPrefs = res.getOrThrow()
                         scope.launch { prefsRepo.update { importedPrefs } }
-                        backupBanner = "Backup restored cleanly."
+                        backupBanner = "Backup restored cleanly"
+                        restoreError = null
                         showRestoreDialog = false
                     } else {
-                        backupBanner = "Invalid backup JSON."
+                        restoreError = "Invalid backup JSON — paste the full exported block"
                     }
                 }) { Text("Restore") }
             },
@@ -541,9 +662,9 @@ fun YouProfileScreen(
 }
 
 /**
- * Dedicated "Piece styles" Studio matching our 2 new Stitch Piece Studio screens:
+ * Dedicated "Piece styles" Studio matching our 2 Stitch Piece Studio screens:
  * Live full-width 8x8 showcase board + all 5 exact open-source Vector Drawable piece sets
- * (CBurnett Classic, Pop Sticker, Kosal, Merida, Alpha) + board swatches + Hatched dark squares toggle!
+ * (CBurnett Classic, Pop Sticker, Kosal, Merida, Alpha) + all 8 board swatches + Hatched dark squares toggle!
  */
 @Composable
 fun PieceStudioScreen(
@@ -556,6 +677,16 @@ fun PieceStudioScreen(
 
     var draftSet by remember(preferences.pieceSet) { mutableStateOf(preferences.pieceSet) }
     var draftHatched by remember(preferences.hatchedDarkSquares) { mutableStateOf(preferences.hatchedDarkSquares) }
+    var draftBoardPalette by remember(preferences.boardPalette, preferences.syncBoardWithTheme, preferences.appTheme, preferences.duotoneSwatch) {
+        mutableStateOf(preferences.effectiveBoardPalette())
+    }
+    var boardPaletteTouched by remember { mutableStateOf(false) }
+
+    val previewPrefs = remember(preferences, draftBoardPalette, boardPaletteTouched) {
+        if (boardPaletteTouched) preferences.copy(boardPalette = draftBoardPalette, syncBoardWithTheme = false)
+        else preferences
+    }
+    val previewPalette = remember(previewPrefs) { buildChessMePalette(previewPrefs) }
 
     val showcasePos = remember(draftSet) {
         val fen = if (draftSet == PieceSetId.CBURNETT) {
@@ -575,35 +706,35 @@ fun PieceStudioScreen(
             .padding(horizontal = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
                 Text("Piece styles", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
             }
             Text("${PieceSetId.entries.size} sets", style = ChessMeTypography.monoSmall, color = palette.mutedText)
         }
 
-        // Full-width live 8x8 preview board
-        ChessBoard(
-            position = showcasePos,
-            interactive = false,
-            pieceSet = draftSet,
-            hatchedDarkSquares = draftHatched,
-            coordinatesMode = preferences.coordinatesMode
-        )
+        // Full-width live 8x8 preview board using draft palette + piece set + hatched toggle
+        androidx.compose.runtime.CompositionLocalProvider(LocalChessMePalette provides previewPalette) {
+            ChessBoard(
+                position = showcasePos,
+                interactive = false,
+                pieceSet = draftSet,
+                hatchedDarkSquares = draftHatched,
+                coordinatesMode = preferences.coordinatesMode
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
@@ -642,7 +773,7 @@ fun PieceStudioScreen(
                             color = if (active) palette.accent else palette.hairline,
                             shape = ChessMeRadii.control
                         )
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             draftSet = set
                             if (set == PieceSetId.POP_STICKER) draftHatched = true
                         }
@@ -666,41 +797,47 @@ fun PieceStudioScreen(
                         style = ChessMeTypography.bodySmall,
                         color = if (active) palette.accent else palette.primaryText,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        // Board palette + Hatched toggle + Apply CTA card
+        // All 8 Board Palettes (draft-until-Apply) + Hatched toggle + Apply CTA card
         HairlineCard(modifier = Modifier.padding(bottom = 18.dp)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            BoardPaletteId.WALNUT,
-                            BoardPaletteId.SAGE,
-                            BoardPaletteId.PINE,
-                            BoardPaletteId.ROSE,
-                            BoardPaletteId.CYAN,
-                            BoardPaletteId.GLACIER
-                        ).forEach { bp ->
-                            val active = preferences.effectiveBoardPalette() == bp
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                        Text(draftBoardPalette.displayName, style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(BoardPaletteId.entries) { bp ->
+                            val active = draftBoardPalette == bp
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(boardColorsFor(bp).darkSquare)
-                                    .border(if (active) 2.dp else 1.dp, if (active) palette.accent else palette.hairline, CircleShape)
-                                    .clickable {
-                                        scope.launch { prefsRepo.update { it.copy(boardPalette = bp, syncBoardWithTheme = false) } }
-                                    }
-                            )
+                                    .semantics { contentDescription = "${bp.displayName} board palette" }
+                                    .clickable(role = Role.Button) {
+                                        draftBoardPalette = bp
+                                        boardPaletteTouched = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(boardColorsFor(bp).darkSquare)
+                                        .border(if (active) 2.5.dp else 1.dp, if (active) palette.accent else palette.hairline, CircleShape)
+                                )
+                            }
                         }
                     }
                 }
@@ -714,7 +851,14 @@ fun PieceStudioScreen(
                     text = "Apply piece style",
                     onClick = {
                         scope.launch {
-                            prefsRepo.update { it.copy(pieceSet = draftSet, hatchedDarkSquares = draftHatched) }
+                            prefsRepo.update {
+                                it.copy(
+                                    pieceSet = draftSet,
+                                    hatchedDarkSquares = draftHatched,
+                                    boardPalette = if (boardPaletteTouched) draftBoardPalette else it.boardPalette,
+                                    syncBoardWithTheme = if (boardPaletteTouched) false else it.syncBoardWithTheme
+                                )
+                            }
                             onBack()
                         }
                     }

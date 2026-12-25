@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,12 +28,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chessme.core.chess.ChessGame
@@ -56,6 +61,7 @@ import com.chessme.core.database.RepertoireMoveRecord
 import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeIconButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
@@ -91,9 +97,17 @@ fun OpeningsExplorerScreen(
     }
     val savedMoves = remember(revision) { journalRepo.getRepertoireMoves() }
     val today = remember { LocalDate.now().toEpochDay() }
-    val featuredCourse = remember(courses) { courses.firstOrNull { it.id == "caro_kann" } ?: courses.firstOrNull() }
+    val featuredCourse = remember(courses, savedMoves) {
+        val firstDueId = savedMoves.firstOrNull { it.nextDueEpochDay <= today }?.repertoireId
+        courses.firstOrNull { it.id == firstDueId }
+            ?: courses.firstOrNull { it.id == "caro_kann" }
+            ?: courses.firstOrNull()
+    }
     val dueForFeatured = remember(savedMoves, featuredCourse) {
-        savedMoves.count { it.repertoireId == featuredCourse?.id && it.nextDueEpochDay <= today }.coerceAtLeast(1)
+        savedMoves.count { it.repertoireId == featuredCourse?.id && it.nextDueEpochDay <= today }
+    }
+    val savedForFeatured = remember(savedMoves, featuredCourse) {
+        savedMoves.count { it.repertoireId == featuredCourse?.id }
     }
 
     Column(
@@ -101,6 +115,7 @@ fun OpeningsExplorerScreen(
             .fillMaxSize()
             .background(palette.pageBackground)
             .statusBarsPadding()
+            .imePadding()
             .padding(horizontal = 16.dp)
     ) {
         // Header matching Stitch Openings Explorer
@@ -110,22 +125,11 @@ fun OpeningsExplorerScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text("Openings", style = ChessMeTypography.headlineLarge, color = palette.primaryText)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(ChessMeRadii.control)
-                    .background(palette.cardSurface)
-                    .border(1.dp, palette.hairline, ChessMeRadii.control)
-                    .clickable { showSearch = !showSearch },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (showSearch) Icons.Outlined.Close else Icons.Outlined.Search,
-                    contentDescription = "Search openings",
-                    tint = palette.primaryText,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            ChessMeIconButton(
+                icon = if (showSearch) Icons.Outlined.Close else Icons.Outlined.Search,
+                contentDescription = "Search openings",
+                onClick = { showSearch = !showSearch }
+            )
         }
 
         if (showSearch) {
@@ -153,28 +157,34 @@ fun OpeningsExplorerScreen(
                 val active = sideFilter == side
                 Box(
                     modifier = Modifier
+                        .sizeIn(minHeight = 36.dp)
                         .clip(ChessMeRadii.control)
                         .background(if (active) palette.accentSoft else palette.cardSurface)
                         .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
-                        .clickable { sideFilter = side }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clickable(role = Role.Button) { sideFilter = side }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(side, style = ChessMeTypography.bodySmall, color = if (active) palette.accent else palette.secondaryText)
+                    Text(side, style = ChessMeTypography.bodySmall, color = if (active) palette.accent else palette.secondaryText, maxLines = 1, softWrap = false)
                 }
             }
             Spacer(modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
+                    .sizeIn(minHeight = 36.dp)
                     .clip(ChessMeRadii.control)
                     .background(if (sortWinRate) palette.accentSoft else palette.cardSurface)
                     .border(1.dp, if (sortWinRate) palette.accent else palette.hairline, ChessMeRadii.control)
-                    .clickable { sortWinRate = !sortWinRate }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .clickable(role = Role.Button) { sortWinRate = !sortWinRate }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = if (sortWinRate) "Win rate" else "Popular",
                     style = ChessMeTypography.bodySmall,
-                    color = if (sortWinRate) palette.accent else palette.secondaryText
+                    color = if (sortWinRate) palette.accent else palette.secondaryText,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -220,7 +230,8 @@ fun OpeningsExplorerScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(featuredCourse.title, style = ChessMeTypography.titleMedium, color = palette.primaryText)
                                     Text(
-                                        text = "${featuredCourse.positionCount} positions · $dueForFeatured due",
+                                        text = if (dueForFeatured > 0) "${featuredCourse.positionCount} positions · $dueForFeatured due"
+                                        else "${featuredCourse.positionCount} positions · $savedForFeatured saved",
                                         style = ChessMeTypography.monoSmall,
                                         color = palette.secondaryText
                                     )
@@ -238,7 +249,7 @@ fun OpeningsExplorerScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChessMePrimaryButton(
-                                    text = "Train $dueForFeatured",
+                                    text = if (dueForFeatured > 0) "Train $dueForFeatured" else "Review line",
                                     onClick = { onOpenTrainer(featuredCourse.id) },
                                     modifier = Modifier.weight(1.3f)
                                 )
@@ -356,11 +367,16 @@ fun OpeningsExplorerScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        AlgebraicMoveKeycap(notation = course.mainLinePgn)
+                                        AlgebraicMoveKeycap(
+                                            notation = course.mainLinePgn,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
                                         Text(
                                             text = "${formatGamesCount(course.masterGames)} games",
                                             style = ChessMeTypography.bodySmall,
-                                            color = palette.mutedText
+                                            color = palette.mutedText,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -386,7 +402,7 @@ fun OpeningCourseDetailScreen(
     preferences: AppPreferences,
     onBack: () -> Unit,
     onOpenTrainer: (String) -> Unit,
-    onPlayFromFen: (String, String) -> Unit
+    onPlayFromFen: (String, String, String) -> Unit
 ) {
     val palette = LocalChessMePalette.current
     val course: OpeningCourse = remember(courseId) {
@@ -413,24 +429,18 @@ fun OpeningCourseDetailScreen(
             .padding(horizontal = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(ChessMeRadii.control)
-                    .background(palette.cardSurface)
-                    .border(1.dp, palette.hairline, ChessMeRadii.control)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-            }
-            Column {
-                Text(course.title, style = ChessMeTypography.headlineMedium, color = palette.primaryText)
-                Text("${course.eco} · ${course.side} · ${course.difficulty}", style = ChessMeTypography.monoSmall, color = palette.accent)
+            ChessMeIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(course.title, style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${course.eco} · ${course.side} · ${course.difficulty}", style = ChessMeTypography.monoSmall, color = palette.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -503,7 +513,7 @@ fun OpeningCourseDetailScreen(
             )
             ChessMeSecondaryButton(
                 text = "Play bot",
-                onClick = { onPlayFromFen(positions.last().toFen(), course.title) },
+                onClick = { onPlayFromFen(positions.last().toFen(), course.title, course.side) },
                 modifier = Modifier.weight(1f).height(46.dp)
             )
         }
@@ -522,6 +532,7 @@ fun RepertoireTrainerScreen(
     feedback: BoardFeedbackController,
     preferences: AppPreferences,
     revision: Long,
+    startInDrillMode: Boolean = false,
     onBack: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
@@ -530,7 +541,7 @@ fun RepertoireTrainerScreen(
         if (isEcoSeed) null else contentRepo.getCourseById(targetId) ?: contentRepo.getCourseById("vienna_gambit")
     }
     val title = remember(targetId, course) {
-        if (isEcoSeed) targetId.removePrefix("eco:").substringAfter("|", "Opening Explorer")
+        if (isEcoSeed) targetId.removePrefix("eco:").substringAfter("|", "Opening explorer")
         else course?.title ?: "Vienna Gambit"
     }
     val repertoireKey = course?.id ?: "custom_repertoire"
@@ -544,6 +555,16 @@ fun RepertoireTrainerScreen(
         }
     }
 
+    fun gameFromPrefix(prefix: String): ChessGame {
+        var g = ChessGame()
+        if (prefix.isBlank()) return g
+        for (san in prefix.split(' ').filter { it.isNotBlank() }) {
+            val m = SanCodec.parseSan(g.currentPosition, san) ?: break
+            g = g.playMove(m)
+        }
+        return g
+    }
+
     var game by remember(targetId) {
         mutableStateOf(
             PgnCodec.parse(initialPgn).getOrNull()?.let { parsed ->
@@ -554,10 +575,26 @@ fun RepertoireTrainerScreen(
         )
     }
 
-    var drillMode by remember { mutableStateOf(false) }
-    var drillFeedback by remember { mutableStateOf<String?>(null) }
-
     val savedMoves = remember(revision, repertoireKey) { journalRepo.getRepertoireMoves(repertoireKey) }
+    val today = remember { LocalDate.now().toEpochDay() }
+    val drillQueue = remember(savedMoves) {
+        val due = savedMoves.filter { it.nextDueEpochDay <= today }
+        (if (due.isNotEmpty()) due else savedMoves).sortedBy { it.linePrefix.length }
+    }
+
+    var drillMode by remember(targetId) { mutableStateOf(startInDrillMode && drillQueue.isNotEmpty()) }
+    var drillIdx by remember(targetId) { mutableIntStateOf(0) }
+    var drillFeedback by remember(targetId) {
+        mutableStateOf(if (startInDrillMode && drillQueue.isNotEmpty()) "Play your saved repertoire move from memory" else null)
+    }
+
+    LaunchedEffect(targetId, startInDrillMode) {
+        if (startInDrillMode && drillQueue.isNotEmpty()) {
+            drillIdx = 0
+            game = gameFromPrefix(drillQueue.first().linePrefix)
+        }
+    }
+
     val currentPrefix = remember(game.moves) { game.moves.joinToString(" ") { it.san } }
     val currentStats = remember(currentPrefix) { contentRepo.getMoveStatsForPrefix(currentPrefix) }
     val savedAtCurrent = remember(savedMoves, currentPrefix) {
@@ -589,22 +626,20 @@ fun RepertoireTrainerScreen(
     ) {
         // Top header matching Stitch Repertoire Trainer
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
                 Text(
                     text = title,
                     style = ChessMeTypography.headlineMedium,
@@ -614,20 +649,49 @@ fun RepertoireTrainerScreen(
                 )
             }
 
+            val canTrain = savedMoves.isNotEmpty()
             Box(
                 modifier = Modifier
+                    .sizeIn(minHeight = 38.dp)
                     .clip(ChessMeRadii.control)
-                    .background(if (drillMode) palette.accent else palette.primaryButtonBg)
-                    .clickable {
-                        drillMode = !drillMode
-                        drillFeedback = if (drillMode) "Play your saved repertoire move from memory." else null
+                    .background(
+                        when {
+                            !canTrain -> palette.raisedSurface
+                            drillMode -> palette.accent
+                            else -> palette.primaryButtonBg
+                        }
+                    )
+                    .clickable(enabled = canTrain, role = Role.Button) {
+                        if (!drillMode) {
+                            drillMode = true
+                            drillIdx = 0
+                            val first = drillQueue.firstOrNull()
+                            if (first != null) {
+                                game = gameFromPrefix(first.linePrefix)
+                                drillFeedback = "Drill 1 of ${drillQueue.size} — play your saved move from memory"
+                            }
+                        } else {
+                            drillMode = false
+                            drillFeedback = null
+                        }
                     }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (drillMode) "Exit drill" else "Train ${savedMoves.size.coerceAtLeast(1)}",
+                    text = when {
+                        !canTrain -> "No moves"
+                        drillMode -> "Exit drill"
+                        else -> "Train ${savedMoves.size}"
+                    },
                     style = ChessMeTypography.labelMedium,
-                    color = if (drillMode) palette.onAccent else palette.primaryButtonFg
+                    color = when {
+                        !canTrain -> palette.mutedText
+                        drillMode -> palette.onAccent
+                        else -> palette.primaryButtonFg
+                    },
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -674,12 +738,20 @@ fun RepertoireTrainerScreen(
                 if (drillMode && savedAtCurrent.isNotEmpty()) {
                     val match = savedAtCurrent.firstOrNull { it.moveSan == san }
                     if (match != null) {
-                        game = game.playMove(move)
                         journalRepo.reviewRepertoireMove(match.id, quality = 4)
-                        drillFeedback = "Correct — $san recorded and scheduled for spaced review."
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
+                        val nextIdx = drillIdx + 1
+                        if (nextIdx < drillQueue.size) {
+                            drillIdx = nextIdx
+                            game = gameFromPrefix(drillQueue[nextIdx].linePrefix)
+                            drillFeedback = "Correct ($san) — next drill ${nextIdx + 1} of ${drillQueue.size}"
+                        } else {
+                            game = game.playMove(move)
+                            drillMode = false
+                            drillFeedback = "All ${drillQueue.size} repertoire drills completed and scheduled via SM-2"
+                        }
                     } else {
-                        drillFeedback = "Expected ${savedAtCurrent.first().moveSan} in your repertoire. Try again."
+                        drillFeedback = "Expected ${savedAtCurrent.first().moveSan} in your repertoire — try again"
                         feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
                     }
                 } else {
@@ -751,6 +823,22 @@ fun RepertoireTrainerScreen(
                                 style = ChessMeTypography.monoSmall,
                                 color = palette.secondaryText
                             )
+                            Box(
+                                modifier = Modifier
+                                    .sizeIn(minWidth = 36.dp, minHeight = 36.dp)
+                                    .clip(ChessMeRadii.tag)
+                                    .clickable(role = Role.Button) {
+                                        journalRepo.deleteRepertoireMove(saved.id)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Remove ${saved.moveSan}",
+                                    tint = palette.mutedText,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 } else if (currentStats.isNotEmpty()) {
@@ -770,10 +858,11 @@ fun RepertoireTrainerScreen(
                             WinDrawLossBar(st.whiteWinPct, st.drawPct, st.blackWinPct, modifier = Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
+                                    .sizeIn(minHeight = 36.dp)
                                     .clip(ChessMeRadii.tag)
                                     .background(palette.raisedSurface)
                                     .border(1.dp, palette.hairline, ChessMeRadii.tag)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         journalRepo.addRepertoireMove(
                                             RepertoireMoveRecord(
                                                 repertoireId = repertoireKey,
@@ -783,9 +872,10 @@ fun RepertoireTrainerScreen(
                                             )
                                         )
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Save", style = ChessMeTypography.bodySmall, color = palette.accent)
+                                Text("Save", style = ChessMeTypography.bodySmall, color = palette.accent, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -818,7 +908,7 @@ fun RepertoireTrainerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Outlined.ManageSearch, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Outlined.ManageSearch, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                     Column {
                         Text("Blind spot finder", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                         Text(
@@ -875,10 +965,11 @@ fun RepertoireTrainerScreen(
                             }
                             Box(
                                 modifier = Modifier
+                                    .sizeIn(minHeight = 36.dp)
                                     .clip(ChessMeRadii.tag)
                                     .background(palette.raisedSurface)
                                     .border(1.dp, palette.hairline, ChessMeRadii.tag)
-                                    .clickable {
+                                    .clickable(role = Role.Button) {
                                         journalRepo.addRepertoireMove(
                                             RepertoireMoveRecord(
                                                 repertoireId = repertoireKey,
@@ -889,9 +980,10 @@ fun RepertoireTrainerScreen(
                                             )
                                         )
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("Add", style = ChessMeTypography.bodySmall, color = palette.primaryText)
+                                Text("Add", style = ChessMeTypography.bodySmall, color = palette.primaryText, maxLines = 1, softWrap = false)
                             }
                         }
                     }

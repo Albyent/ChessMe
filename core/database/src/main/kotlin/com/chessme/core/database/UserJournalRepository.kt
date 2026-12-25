@@ -259,14 +259,59 @@ class UserJournalRepository(context: Context) {
         return list
     }
 
-    fun getSavedGameById(id: Long): SavedGameRecord? = getSavedGames(200).firstOrNull { it.id == id }
+    fun getSavedGameById(id: Long): SavedGameRecord? {
+        helper.readableDatabase.rawQuery(
+            "SELECT id, created_at, white_name, black_name, result, mode, opening_name, pgn, white_accuracy, black_accuracy, review_json FROM saved_games WHERE id = ? LIMIT 1",
+            arrayOf(id.toString())
+        ).use { c ->
+            if (c.moveToFirst()) {
+                return SavedGameRecord(
+                    id = c.getLong(0),
+                    createdAtMillis = c.getLong(1),
+                    whiteName = c.getString(2),
+                    blackName = c.getString(3),
+                    result = c.getString(4),
+                    mode = c.getString(5),
+                    openingName = c.getString(6),
+                    pgn = c.getString(7),
+                    whiteAccuracy = if (c.isNull(8)) null else c.getDouble(8),
+                    blackAccuracy = if (c.isNull(9)) null else c.getDouble(9),
+                    reviewJson = if (c.isNull(10)) null else c.getString(10)
+                )
+            }
+        }
+        return null
+    }
 
-    fun recordPuzzleResult(puzzleRating: Int, solved: Boolean) {
+    fun deleteSavedGame(id: Long) {
+        helper.writableDatabase.delete("saved_games", "id = ?", arrayOf(id.toString()))
+        notifyChanged()
+    }
+
+    fun getFirstDueRepertoireId(): String? {
+        val today = todayEpochDay()
+        helper.readableDatabase.rawQuery(
+            "SELECT repertoire_id FROM repertoire_moves WHERE next_due_day <= ? ORDER BY next_due_day ASC, id ASC LIMIT 1",
+            arrayOf(today.toString())
+        ).use { c ->
+            if (c.moveToFirst()) return c.getString(0)
+        }
+        helper.readableDatabase.rawQuery(
+            "SELECT repertoire_id FROM repertoire_moves ORDER BY id ASC LIMIT 1",
+            null
+        ).use { c ->
+            if (c.moveToFirst()) return c.getString(0)
+        }
+        return null
+    }
+
+    fun recordPuzzleResult(puzzleRating: Int, solved: Boolean): Int {
         val db = helper.writableDatabase
         val cur = getUserStats(emptyList())
         val expected = 1.0 / (1.0 + Math.pow(10.0, (puzzleRating - cur.puzzleRating) / 400.0))
         val score = if (solved) 1.0 else 0.0
         val newRating = (cur.puzzleRating + (24.0 * (score - expected)).toInt()).coerceIn(400, 2800)
+        val delta = newRating - cur.puzzleRating
         val newStreak = if (solved) cur.puzzleStreak + 1 else 0
         val bestStreak = maxOf(cur.bestPuzzleStreak, newStreak)
 
@@ -278,6 +323,7 @@ class UserJournalRepository(context: Context) {
         db.update("user_stats", cv, "id = 1", null)
         recordActivityAndXp(if (solved) 15 else 3)
         notifyChanged()
+        return delta
     }
 
     fun recordBotMatchResult(botElo: Int, scoreForUser: Double) {
@@ -391,19 +437,25 @@ class UserJournalRepository(context: Context) {
             }
             payload.repertoireMoves.forEach { rm -> upsertRepertoireMoveInternal(db, rm) }
             payload.savedGames.forEach { g ->
-                val gcv = ContentValues().apply {
-                    put("created_at", g.createdAtMillis)
-                    put("white_name", g.whiteName)
-                    put("black_name", g.blackName)
-                    put("result", g.result)
-                    put("mode", g.mode)
-                    put("opening_name", g.openingName)
-                    put("pgn", g.pgn)
-                    g.whiteAccuracy?.let { put("white_accuracy", it) }
-                    g.blackAccuracy?.let { put("black_accuracy", it) }
-                    g.reviewJson?.let { put("review_json", it) }
+                val exists = db.rawQuery(
+                    "SELECT 1 FROM saved_games WHERE created_at = ? AND pgn = ? LIMIT 1",
+                    arrayOf(g.createdAtMillis.toString(), g.pgn)
+                ).use { c -> c.moveToFirst() }
+                if (!exists) {
+                    val gcv = ContentValues().apply {
+                        put("created_at", g.createdAtMillis)
+                        put("white_name", g.whiteName)
+                        put("black_name", g.blackName)
+                        put("result", g.result)
+                        put("mode", g.mode)
+                        put("opening_name", g.openingName)
+                        put("pgn", g.pgn)
+                        g.whiteAccuracy?.let { put("white_accuracy", it) }
+                        g.blackAccuracy?.let { put("black_accuracy", it) }
+                        g.reviewJson?.let { put("review_json", it) }
+                    }
+                    db.insertWithOnConflict("saved_games", null, gcv, SQLiteDatabase.CONFLICT_IGNORE)
                 }
-                db.insertWithOnConflict("saved_games", null, gcv, SQLiteDatabase.CONFLICT_IGNORE)
             }
             db.setTransactionSuccessful()
         } finally {

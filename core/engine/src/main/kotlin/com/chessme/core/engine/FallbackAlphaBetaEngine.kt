@@ -5,16 +5,18 @@ import com.chessme.core.chess.Move
 import com.chessme.core.chess.PieceType
 import com.chessme.core.chess.Position
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * Pure-Kotlin alpha-beta + quiescence fallback engine.
- * Used ONLY when a native Stockfish binary is absent for an exotic ABI or inside lightweight previews.
+ * Used when a native Stockfish binary is absent for an ABI (such as x86_64 emulators) or inside lightweight previews.
  */
 class FallbackAlphaBetaEngine : UciEngine {
     override val engineName: String = "ChessMe Local Engine"
@@ -26,18 +28,30 @@ class FallbackAlphaBetaEngine : UciEngine {
 
     override fun analyzeStream(fen: String, config: EngineSearchConfig): Flow<EngineAnalysis> = flow {
         val maxDepth = config.depth.coerceIn(1, 4)
+        val deadlineMs = if (config.moveTimeMs > 0) System.currentTimeMillis() + config.moveTimeMs else Long.MAX_VALUE
+        val ctx = currentCoroutineContext()
         for (d in 1..maxDepth) {
-            emit(searchSync(fen, d, config.multiPv.coerceIn(1, 3)))
+            ctx.ensureActive()
+            val res = searchSync(fen, d, config.multiPv.coerceIn(1, 3), deadlineMs, ctx)
+            emit(res)
+            if (System.currentTimeMillis() >= deadlineMs) break
         }
     }.flowOn(Dispatchers.Default)
 
     override suspend fun analyzeOnce(fen: String, config: EngineSearchConfig): EngineAnalysis =
         withContext(Dispatchers.Default) {
             val d = config.depth.coerceIn(1, 4)
-            searchSync(fen, d, config.multiPv.coerceIn(1, 8))
+            val deadlineMs = if (config.moveTimeMs > 0) System.currentTimeMillis() + config.moveTimeMs else Long.MAX_VALUE
+            searchSync(fen, d, config.multiPv.coerceIn(1, 8), deadlineMs, coroutineContext)
         }
 
-    private fun searchSync(fen: String, depth: Int, multiPv: Int): EngineAnalysis {
+    private fun searchSync(
+        fen: String,
+        depth: Int,
+        multiPv: Int,
+        deadlineMs: Long,
+        ctx: CoroutineContext
+    ): EngineAnalysis {
         val pos = Position.fromFen(fen).getOrNull() ?: return EngineAnalysis(fen)
         val legal = pos.legalMoves()
         if (legal.isEmpty()) {
@@ -45,13 +59,19 @@ class FallbackAlphaBetaEngine : UciEngine {
             return EngineAnalysis(fen, depth, listOf(PvLine(1, depth, score, emptyList())), null)
         }
 
-        val scored = legal.map { move ->
+        val orderedRoot = legal.sortedByDescending { moveScoreHint(pos, it) }
+        val scored = ArrayList<Pair<Move, Int>>(orderedRoot.size)
+        for (move in orderedRoot) {
+            ctx.ensureActive()
             val next = pos.makeMove(move)
-            val s = -negamax(next, depth - 1, -30_000, 30_000)
-            move to s
-        }.sortedByDescending { it.second }
+            val s = -negamax(next, depth - 1, ply = 1, alphaInit = -30_000, beta = 30_000, deadlineMs = deadlineMs, ctx = ctx)
+            scored.add(move to s)
+            if (scored.size >= multiPv && System.currentTimeMillis() >= deadlineMs) break
+        }
+        scored.sortByDescending { it.second }
 
         val topLines = scored.take(multiPv).mapIndexed { idx, (move, scoreCp) ->
+            // Checkmate at ply p from root scores (30_000 - p); mate-in-1 (p=1) -> +29_999 -> Mate(1)
             val eval = when {
                 scoreCp > 25_000 -> EvalScore.Mate(max(1, (30_000 - scoreCp + 1) / 2))
                 scoreCp < -25_000 -> EvalScore.Mate(-max(1, (30_000 + scoreCp + 1) / 2))
@@ -73,18 +93,29 @@ class FallbackAlphaBetaEngine : UciEngine {
         )
     }
 
-    private fun negamax(pos: Position, depth: Int, alphaInit: Int, beta: Int): Int {
+    private fun negamax(
+        pos: Position,
+        depth: Int,
+        ply: Int,
+        alphaInit: Int,
+        beta: Int,
+        deadlineMs: Long,
+        ctx: CoroutineContext
+    ): Int {
+        ctx.ensureActive()
         val moves = pos.legalMoves()
         if (moves.isEmpty()) {
-            return if (pos.isInCheck()) -29_900 - depth else 0
+            return if (pos.isInCheck()) -30_000 + ply else 0
         }
-        if (depth <= 0) return quiescence(pos, alphaInit, beta, 3)
+        if (depth <= 0 || System.currentTimeMillis() >= deadlineMs) {
+            return quiescence(pos, alphaInit, beta, qDepth = 3)
+        }
 
         var alpha = alphaInit
         val ordered = moves.sortedByDescending { moveScoreHint(pos, it) }
         var best = -30_000
         for (m in ordered) {
-            val score = -negamax(pos.makeMove(m), depth - 1, -beta, -alpha)
+            val score = -negamax(pos.makeMove(m), depth - 1, ply + 1, -beta, -alpha, deadlineMs, ctx)
             if (score > best) best = score
             if (score > alpha) alpha = score
             if (alpha >= beta) break

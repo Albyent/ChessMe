@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -15,10 +17,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chessme.core.chess.Color as ChessColor
+import com.chessme.core.chess.Position
 import com.chessme.core.database.AppPreferences
 import com.chessme.core.designsystem.components.ChessMeBottomBar
 import com.chessme.core.designsystem.components.ChessMeTab
@@ -36,10 +42,19 @@ import com.chessme.feature.openings.OpeningCourseDetailScreen
 import com.chessme.feature.openings.OpeningsExplorerScreen
 import com.chessme.feature.openings.RepertoireTrainerScreen
 import com.chessme.feature.play.ActiveMatchScreen
+import com.chessme.feature.play.AssistPreset
 import com.chessme.feature.play.MatchLaunchConfig
+import com.chessme.feature.play.PassPlayOrientation
 import com.chessme.feature.play.PlayHubScreen
+import com.chessme.feature.play.TimeControlPreset
 import com.chessme.feature.you.PieceStudioScreen
 import com.chessme.feature.you.YouProfileScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 sealed interface ChessMeRoute {
     data object TabHome : ChessMeRoute
@@ -47,13 +62,89 @@ sealed interface ChessMeRoute {
     data class Lesson(val lessonId: String) : ChessMeRoute
     data object Puzzles : ChessMeRoute
     data class OpeningCourse(val courseId: String) : ChessMeRoute
-    data class RepertoireTrainer(val targetId: String) : ChessMeRoute
+    data class RepertoireTrainer(val targetId: String, val startInDrillMode: Boolean = false) : ChessMeRoute
     data class ActiveMatch(val config: MatchLaunchConfig) : ChessMeRoute
     data class GameReview(val gameId: Long) : ChessMeRoute
     data class AnalysisSandbox(val fen: String) : ChessMeRoute
     data object BoardEditor : ChessMeRoute
     data object PieceStudio : ChessMeRoute
 }
+
+@Serializable
+private data class SavedRouteDto(
+    val kind: String,
+    val arg1: String = "",
+    val arg2: String = "",
+    val flag: Boolean = false,
+    val longArg: Long = 0L,
+    val isPassAndPlay: Boolean = false,
+    val botId: String = "mateo",
+    val playerWhite: Boolean = true,
+    val assistOrdinal: Int = 0,
+    val timeOrdinal: Int = 1,
+    val passOrdinal: Int = 0,
+    val titleOverride: String? = null
+)
+
+private val routeJson = Json { ignoreUnknownKeys = true }
+
+private fun ChessMeRoute.toDto(): SavedRouteDto = when (this) {
+    is ChessMeRoute.TabHome -> SavedRouteDto("home")
+    is ChessMeRoute.PillarCatalog -> SavedRouteDto("pillar", arg1 = pillarKey)
+    is ChessMeRoute.Lesson -> SavedRouteDto("lesson", arg1 = lessonId)
+    is ChessMeRoute.Puzzles -> SavedRouteDto("puzzles")
+    is ChessMeRoute.OpeningCourse -> SavedRouteDto("course", arg1 = courseId)
+    is ChessMeRoute.RepertoireTrainer -> SavedRouteDto("repertoire", arg1 = targetId, flag = startInDrillMode)
+    is ChessMeRoute.ActiveMatch -> SavedRouteDto(
+        kind = "match",
+        arg1 = config.startingFen,
+        isPassAndPlay = config.isPassAndPlay,
+        botId = config.botId,
+        playerWhite = config.playerSide == ChessColor.WHITE,
+        assistOrdinal = config.assistPreset.ordinal,
+        timeOrdinal = config.timeControl.ordinal,
+        passOrdinal = config.passPlayOrientation.ordinal,
+        titleOverride = config.titleOverride
+    )
+    is ChessMeRoute.GameReview -> SavedRouteDto("review", longArg = gameId)
+    is ChessMeRoute.AnalysisSandbox -> SavedRouteDto("sandbox", arg1 = fen)
+    is ChessMeRoute.BoardEditor -> SavedRouteDto("editor")
+    is ChessMeRoute.PieceStudio -> SavedRouteDto("pieces")
+}
+
+private fun SavedRouteDto.toRoute(): ChessMeRoute = when (kind) {
+    "pillar" -> ChessMeRoute.PillarCatalog(arg1)
+    "lesson" -> ChessMeRoute.Lesson(arg1)
+    "puzzles" -> ChessMeRoute.Puzzles
+    "course" -> ChessMeRoute.OpeningCourse(arg1)
+    "repertoire" -> ChessMeRoute.RepertoireTrainer(arg1, startInDrillMode = flag)
+    "match" -> ChessMeRoute.ActiveMatch(
+        MatchLaunchConfig(
+            isPassAndPlay = isPassAndPlay,
+            botId = botId,
+            playerSide = if (playerWhite) ChessColor.WHITE else ChessColor.BLACK,
+            assistPreset = AssistPreset.entries.getOrElse(assistOrdinal) { AssistPreset.COACH },
+            timeControl = TimeControlPreset.entries.getOrElse(timeOrdinal) { TimeControlPreset.RAPID_10 },
+            passPlayOrientation = PassPlayOrientation.entries.getOrElse(passOrdinal) { PassPlayOrientation.TABLETOP_180 },
+            startingFen = arg1.ifBlank { Position.INITIAL_FEN },
+            titleOverride = titleOverride
+        )
+    )
+    "review" -> ChessMeRoute.GameReview(longArg)
+    "sandbox" -> ChessMeRoute.AnalysisSandbox(arg1.ifBlank { Position.INITIAL_FEN })
+    "editor" -> ChessMeRoute.BoardEditor
+    "pieces" -> ChessMeRoute.PieceStudio
+    else -> ChessMeRoute.TabHome
+}
+
+private val BackStackSaver: Saver<List<ChessMeRoute>, String> = Saver(
+    save = { stack -> routeJson.encodeToString(stack.map { it.toDto() }) },
+    restore = { raw ->
+        runCatching {
+            routeJson.decodeFromString<List<SavedRouteDto>>(raw).map { it.toRoute() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(ChessMeRoute.TabHome)
+    }
+)
 
 class MainActivity : ComponentActivity() {
     private val container: ChessMeAppContainer
@@ -97,6 +188,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         if (isFinishing) {
             container.tts.stop()
+            CoroutineScope(Dispatchers.IO).launch { container.engine.stop() }
         }
     }
 }
@@ -107,10 +199,14 @@ fun ChessMeRootApp(
     preferences: AppPreferences
 ) {
     val palette = LocalChessMePalette.current
+    val layoutDirection = LocalLayoutDirection.current
     val revision by container.journalRepo.revision.collectAsStateWithLifecycle()
 
-    var currentTab by remember { mutableStateOf(ChessMeTab.LEARN) }
-    var backStack by remember { mutableStateOf<List<ChessMeRoute>>(listOf(ChessMeRoute.TabHome)) }
+    var currentTabOrdinal by rememberSaveable { mutableStateOf(ChessMeTab.LEARN.ordinal) }
+    val currentTab = ChessMeTab.entries.getOrElse(currentTabOrdinal) { ChessMeTab.LEARN }
+    var backStack by rememberSaveable(stateSaver = BackStackSaver) {
+        mutableStateOf<List<ChessMeRoute>>(listOf(ChessMeRoute.TabHome))
+    }
 
     val activeRoute = backStack.lastOrNull() ?: ChessMeRoute.TabHome
 
@@ -125,7 +221,7 @@ fun ChessMeRootApp(
     }
 
     fun switchTab(tab: ChessMeTab) {
-        currentTab = tab
+        currentTabOrdinal = tab.ordinal
         backStack = listOf(ChessMeRoute.TabHome)
     }
 
@@ -149,7 +245,11 @@ fun ChessMeRootApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
+                .padding(
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    bottom = innerPadding.calculateBottomPadding()
+                )
         ) {
             when (val route = activeRoute) {
                 is ChessMeRoute.TabHome -> when (currentTab) {
@@ -161,7 +261,10 @@ fun ChessMeRootApp(
                         onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
                         onOpenPillar = { push(ChessMeRoute.PillarCatalog(it)) },
                         onOpenPuzzles = { push(ChessMeRoute.Puzzles) },
-                        onOpenReviewDue = { push(ChessMeRoute.RepertoireTrainer("vienna_gambit")) },
+                        onOpenReviewDue = {
+                            val dueId = container.journalRepo.getFirstDueRepertoireId() ?: "vienna_gambit"
+                            push(ChessMeRoute.RepertoireTrainer(dueId, startInDrillMode = true))
+                        },
                         onOpenThemeStudio = { switchTab(ChessMeTab.YOU) }
                     )
                     ChessMeTab.OPENINGS -> OpeningsExplorerScreen(
@@ -235,11 +338,12 @@ fun ChessMeRootApp(
                     preferences = preferences,
                     onBack = ::pop,
                     onOpenTrainer = { push(ChessMeRoute.RepertoireTrainer(it)) },
-                    onPlayFromFen = { fen, name ->
+                    onPlayFromFen = { fen, name, side ->
                         push(
                             ChessMeRoute.ActiveMatch(
                                 MatchLaunchConfig(
                                     startingFen = fen,
+                                    playerSide = if (side.equals("Black", ignoreCase = true)) ChessColor.BLACK else ChessColor.WHITE,
                                     titleOverride = name
                                 )
                             )
@@ -254,6 +358,7 @@ fun ChessMeRootApp(
                     feedback = container.feedback,
                     preferences = preferences,
                     revision = revision,
+                    startInDrillMode = route.startInDrillMode,
                     onBack = ::pop
                 )
 
@@ -296,9 +401,14 @@ fun ChessMeRootApp(
                     onBack = ::pop,
                     onAnalyzeFen = { fen -> push(ChessMeRoute.AnalysisSandbox(fen)) },
                     onPlayFen = { fen ->
+                        val side = Position.fromFen(fen).getOrNull()?.sideToMove ?: ChessColor.WHITE
                         push(
                             ChessMeRoute.ActiveMatch(
-                                MatchLaunchConfig(startingFen = fen, titleOverride = "Custom position")
+                                MatchLaunchConfig(
+                                    startingFen = fen,
+                                    playerSide = side,
+                                    titleOverride = "Custom position"
+                                )
                             )
                         )
                     }

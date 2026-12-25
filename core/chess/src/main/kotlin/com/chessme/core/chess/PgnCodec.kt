@@ -39,7 +39,7 @@ object PgnCodec {
         var pos = Position.fromFen(startFen).getOrThrow()
         val initialPos = pos
 
-        val rawBody = bodyLines.joinToString(" ")
+        val rawBody = bodyLines.joinToString("\n")
         val tokens = tokenizeMovetext(rawBody)
 
         val moves = ArrayList<PgnMoveNode>()

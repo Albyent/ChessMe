@@ -1,5 +1,6 @@
 package com.chessme.feature.play
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
@@ -11,16 +12,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -35,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -42,14 +48,19 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.chessme.core.chess.ChessGame
 import com.chessme.core.chess.Color as ChessColor
 import com.chessme.core.chess.GameStatus
@@ -70,6 +81,7 @@ import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeIconButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
@@ -103,7 +115,7 @@ enum class TimeControlPreset(val label: String, val baseSeconds: Long, val incre
 }
 
 enum class PassPlayOrientation(val label: String) {
-    TABLETOP_180("180° Tabletop"),
+    TABLETOP_180("180° tabletop"),
     AUTO_FLIP("Auto-flip"),
     FIXED("Fixed")
 }
@@ -129,14 +141,18 @@ fun PlayHubScreen(
     onOpenBoardEditor: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
-    var modeIdx by remember { mutableIntStateOf(0) } // 0=Bots, 1=Pass & play, 2=Position
-    var selectedBot by remember { mutableStateOf(BotCatalog.byId("mateo")) }
-    var showAllBots by remember { mutableStateOf(false) }
-    var sideIdx by remember { mutableIntStateOf(0) } // 0=White, 1=Random, 2=Black
-    var assistPreset by remember { mutableStateOf(AssistPreset.COACH) }
-    var timeControl by remember { mutableStateOf(TimeControlPreset.RAPID_10) }
-    var passOrientation by remember { mutableStateOf(PassPlayOrientation.TABLETOP_180) }
-    var customFenInput by remember { mutableStateOf(Position.INITIAL_FEN) }
+    var modeIdx by rememberSaveable { mutableIntStateOf(0) } // 0=Bots, 1=Pass & play, 2=Position
+    var selectedBotId by rememberSaveable { mutableStateOf("mateo") }
+    val selectedBot = remember(selectedBotId) { BotCatalog.byId(selectedBotId) }
+    var showAllBots by rememberSaveable { mutableStateOf(false) }
+    var sideIdx by rememberSaveable { mutableIntStateOf(0) } // 0=White, 1=Random, 2=Black
+    var assistOrdinal by rememberSaveable { mutableIntStateOf(AssistPreset.COACH.ordinal) }
+    val assistPreset = AssistPreset.entries[assistOrdinal]
+    var timeControlOrdinal by rememberSaveable { mutableIntStateOf(TimeControlPreset.RAPID_10.ordinal) }
+    val timeControl = TimeControlPreset.entries[timeControlOrdinal]
+    var passOrientationOrdinal by rememberSaveable { mutableIntStateOf(PassPlayOrientation.TABLETOP_180.ordinal) }
+    val passOrientation = PassPlayOrientation.entries[passOrientationOrdinal]
+    var customFenInput by rememberSaveable { mutableStateOf(Position.INITIAL_FEN) }
     var fenError by remember { mutableStateOf<String?>(null) }
 
     val recentGame = remember(revision) { journalRepo.getSavedGames(1).firstOrNull() }
@@ -146,6 +162,7 @@ fun PlayHubScreen(
             .fillMaxSize()
             .background(palette.pageBackground)
             .statusBarsPadding()
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
@@ -175,12 +192,22 @@ fun PlayHubScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Select opponent", style = ChessMeTypography.sectionTitle, color = palette.primaryText)
-                    Text(
-                        text = if (showAllBots) "Show top 4" else "${BotCatalog.bots.size} bots →",
-                        style = ChessMeTypography.monoSmall,
-                        color = palette.accent,
-                        modifier = Modifier.clickable { showAllBots = !showAllBots }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .sizeIn(minHeight = 36.dp)
+                            .clip(ChessMeRadii.tag)
+                            .clickable(role = Role.Button) { showAllBots = !showAllBots }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (showAllBots) "Show top 4" else "${BotCatalog.bots.size} bots →",
+                            style = ChessMeTypography.monoSmall,
+                            color = palette.accent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 val visibleBots = if (showAllBots) BotCatalog.bots else BotCatalog.featuredFour
@@ -197,7 +224,7 @@ fun PlayHubScreen(
                                     .clip(ChessMeRadii.card)
                                     .background(if (isSel) palette.accentSoft else palette.cardSurface)
                                     .border(1.dp, if (isSel) palette.accent else palette.hairline, ChessMeRadii.card)
-                                    .clickable { selectedBot = bot }
+                                    .clickable(role = Role.Button) { selectedBotId = bot.id }
                                     .padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -289,12 +316,26 @@ fun PlayHubScreen(
                                             .clip(ChessMeRadii.control)
                                             .background(if (active) palette.accentSoft else palette.raisedSurface)
                                             .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
-                                            .clickable { assistPreset = preset }
+                                            .clickable(role = Role.Button) { assistOrdinal = preset.ordinal }
                                             .padding(vertical = 8.dp, horizontal = 6.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text(preset.title, style = ChessMeTypography.labelMedium, color = if (active) palette.accent else palette.primaryText)
-                                        Text(preset.subtitle, style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1)
+                                        Text(
+                                            preset.title,
+                                            style = ChessMeTypography.labelMedium,
+                                            color = if (active) palette.accent else palette.primaryText,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            preset.subtitle,
+                                            style = ChessMeTypography.bodySmall,
+                                            color = palette.secondaryText,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -308,16 +349,20 @@ fun PlayHubScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp)
+                                            .height(38.dp)
                                             .clip(ChessMeRadii.control)
                                             .background(if (active) palette.primaryButtonBg else palette.raisedSurface)
-                                            .clickable { timeControl = tc },
+                                            .clickable(role = Role.Button) { timeControlOrdinal = tc.ordinal }
+                                            .padding(horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             tc.label,
                                             style = ChessMeTypography.monoSmall,
-                                            color = if (active) palette.primaryButtonFg else palette.primaryText
+                                            color = if (active) palette.primaryButtonFg else palette.primaryText,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -374,7 +419,7 @@ fun PlayHubScreen(
                             ChessMeSegmentedControl(
                                 options = PassPlayOrientation.entries.map { it.label },
                                 selectedIndex = passOrientation.ordinal,
-                                onSelected = { passOrientation = PassPlayOrientation.entries[it] }
+                                onSelected = { passOrientationOrdinal = it }
                             )
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -385,13 +430,21 @@ fun PlayHubScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp)
+                                            .height(38.dp)
                                             .clip(ChessMeRadii.control)
                                             .background(if (active) palette.primaryButtonBg else palette.raisedSurface)
-                                            .clickable { timeControl = tc },
+                                            .clickable(role = Role.Button) { timeControlOrdinal = tc.ordinal }
+                                            .padding(horizontal = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(tc.label, style = ChessMeTypography.monoSmall, color = if (active) palette.primaryButtonFg else palette.primaryText)
+                                        Text(
+                                            tc.label,
+                                            style = ChessMeTypography.monoSmall,
+                                            color = if (active) palette.primaryButtonFg else palette.primaryText,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -495,12 +548,37 @@ fun ActiveMatchScreen(
     var passOrientation by remember(config) { mutableStateOf(config.passPlayOrientation) }
     var whiteMillis by remember(config) { mutableLongStateOf(config.timeControl.baseSeconds * 1000L) }
     var blackMillis by remember(config) { mutableLongStateOf(config.timeControl.baseSeconds * 1000L) }
-    var liveCoachNote by remember { mutableStateOf<String?>(null) }
-    var hintArrows by remember { mutableStateOf<List<BoardArrow>>(emptyList()) }
-    var evalWhiteCp by remember { mutableIntStateOf(20) }
-    var savedGameId by remember { mutableStateOf<Long?>(null) }
+    var liveCoachNote by remember(config) { mutableStateOf<String?>(null) }
+    var hintArrows by remember(config) { mutableStateOf<List<BoardArrow>>(emptyList()) }
+    var evalWhiteCp by remember(config) { mutableIntStateOf(20) }
+    var savedGameId by remember(config) { mutableStateOf<Long?>(null) }
+    var pendingConfirmAction by remember(config) { mutableStateOf<String?>(null) } // "resign" | "draw" | "leave"
 
     val hasClock = config.timeControl.baseSeconds > 0L
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Auto-pause timed games when app goes into background so clocks never flag unseen
+    DisposableEffect(lifecycleOwner, hasClock) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (hasClock && (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP)) {
+                paused = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requestExit() {
+        if (!game.status.isOver && game.moves.size >= 2) {
+            pendingConfirmAction = "leave"
+        } else {
+            onExit()
+        }
+    }
+
+    BackHandler(enabled = !game.status.isOver && game.moves.size >= 2) {
+        pendingConfirmAction = "leave"
+    }
 
     fun persistFinishedGame(finalGame: ChessGame) {
         if (savedGameId != null) return
@@ -555,30 +633,34 @@ fun ActiveMatchScreen(
         }
     }
 
-    // Trigger bot move whenever it's the bot's turn
+    // Trigger bot move whenever it's the bot's turn (try/finally prevents Rematch lock if cancelled mid-think)
     LaunchedEffect(game.moves.size, game.status, paused) {
         if (config.isPassAndPlay || paused || game.status.isOver) return@LaunchedEffect
         if (game.currentPosition.sideToMove != config.playerSide) {
             botThinking = true
-            delay(220)
-            val reply = botSelector.chooseMove(game.currentPosition, bot, game.moves.size)
-            if (reply != null) {
-                val nextGame = game.playMove(reply)
-                if (hasClock) {
-                    if (config.playerSide == ChessColor.WHITE) blackMillis += config.timeControl.incrementSeconds * 1000L
-                    else whiteMillis += config.timeControl.incrementSeconds * 1000L
+            try {
+                val expectedHash = game.currentPosition.zobristHash
+                delay(220)
+                val reply = botSelector.chooseMove(game.currentPosition, bot, game.moves.size)
+                if (reply != null && game.currentPosition.zobristHash == expectedHash && !game.status.isOver) {
+                    val nextGame = game.playMove(reply)
+                    if (hasClock) {
+                        if (config.playerSide == ChessColor.WHITE) blackMillis += config.timeControl.incrementSeconds * 1000L
+                        else whiteMillis += config.timeControl.incrementSeconds * 1000L
+                    }
+                    game = nextGame
+                    val evt = when {
+                        nextGame.status.isOver -> BoardSoundEvent.GAME_OVER
+                        nextGame.currentPosition.isInCheck() -> BoardSoundEvent.CHECK
+                        reply.isCapture -> BoardSoundEvent.CAPTURE
+                        else -> BoardSoundEvent.MOVE
+                    }
+                    feedback.play(evt, preferences.soundEnabled, preferences.hapticsEnabled)
+                    if (nextGame.status.isOver) persistFinishedGame(nextGame)
                 }
-                game = nextGame
-                val evt = when {
-                    nextGame.status.isOver -> BoardSoundEvent.GAME_OVER
-                    nextGame.currentPosition.isInCheck() -> BoardSoundEvent.CHECK
-                    reply.isCapture -> BoardSoundEvent.CAPTURE
-                    else -> BoardSoundEvent.MOVE
-                }
-                feedback.play(evt, preferences.soundEnabled, preferences.hapticsEnabled)
-                if (nextGame.status.isOver) persistFinishedGame(nextGame)
+            } finally {
+                botThinking = false
             }
-            botThinking = false
         }
     }
 
@@ -604,16 +686,18 @@ fun ActiveMatchScreen(
             return
         }
 
-        // Coach Mode live blunder warning & eval update
+        // Coach Mode live blunder warning & eval update (guarded by move count so stale arrows never land)
         if (!config.isPassAndPlay && config.assistPreset != AssistPreset.PURE) {
+            val expectedPlyCount = nextGame.moves.size
             scope.launch {
                 val evalBefore = engine.analyzeOnce(posBefore.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 150L))
                 val evalAfter = engine.analyzeOnce(nextGame.currentPosition.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 150L))
+                if (game.moves.size < expectedPlyCount) return@launch
                 val cpBefore = evalBefore.primaryLine?.score?.toWhiteCp(posBefore.sideToMove) ?: evalWhiteCp
                 val cpAfter = evalAfter.primaryLine?.score?.toWhiteCp(nextGame.currentPosition.sideToMove) ?: cpBefore
                 evalWhiteCp = cpAfter
 
-                if (config.assistPreset == AssistPreset.COACH) {
+                if (config.assistPreset == AssistPreset.COACH && game.moves.size <= expectedPlyCount + 1) {
                     val wpBefore = WinProbabilityModel.moverWinPercent(cpBefore, posBefore.sideToMove)
                     val wpAfter = WinProbabilityModel.moverWinPercent(cpAfter, posBefore.sideToMove)
                     val drop = wpBefore - wpAfter
@@ -623,9 +707,9 @@ fun ActiveMatchScreen(
                         val tactics = TacticalMotifDetector.analyzeMove(posBefore, move, nextGame.currentPosition, MoveClassification.BLUNDER, bestUci, null, null)
                         val (note, _) = CoachExplanationGenerator.generate(posBefore, move, san, MoveClassification.BLUNDER, bestSan, tactics)
                         liveCoachNote = "$san? — $note"
-                        hintArrows = tactics.arrows
+                        if (game.moves.size == expectedPlyCount) hintArrows = tactics.arrows
                     } else if (drop <= 1.5) {
-                        liveCoachNote = "$san keeps your position strong."
+                        liveCoachNote = "$san keeps your position strong"
                     } else {
                         liveCoachNote = null
                     }
@@ -655,48 +739,61 @@ fun ActiveMatchScreen(
             .fillMaxSize()
             .background(palette.pageBackground)
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Match header (always exposes Exit/Back cleanly in both Bot and Pass & Play modes)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Leave match",
+                    onClick = ::requestExit
+                )
+                Text(
+                    text = config.titleOverride ?: if (config.isPassAndPlay) "Pass & play" else "vs. ${bot.name}",
+                    style = ChessMeTypography.titleMedium,
+                    color = palette.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = when {
+                    paused -> "Paused"
+                    botThinking -> "Thinking..."
+                    config.isPassAndPlay -> passOrientation.label
+                    else -> config.assistPreset.title
+                },
+                style = ChessMeTypography.monoSmall,
+                color = palette.accent,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+
         // TOP PLAYER BAR (rotated 180° in Tabletop mode matching Stitch Pass & Play!)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { rotationZ = if (isTabletop180) 180f else 0f }
         ) {
-            if (!config.isPassAndPlay) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(ChessMeRadii.control)
-                                .background(palette.cardSurface)
-                                .border(1.dp, palette.hairline, ChessMeRadii.control)
-                                .clickable(onClick = onExit),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(16.dp))
-                        }
-                        Text(config.titleOverride ?: "vs. ${bot.name}", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    }
-                    Text(
-                        text = if (botThinking) "Thinking..." else config.assistPreset.title,
-                        style = ChessMeTypography.monoSmall,
-                        color = palette.accent
-                    )
-                }
-            }
-
             val topIsBlack = !boardFlipped
+            val topActive = !game.status.isOver && game.currentPosition.sideToMove == (if (topIsBlack) ChessColor.BLACK else ChessColor.WHITE)
             PlayerBarCard(
                 name = if (config.isPassAndPlay) (if (topIsBlack) "Black" else "White") else "${bot.name} (${bot.elo})",
                 initial = if (topIsBlack) "B" else "W",
-                isActiveTurn = !game.status.isOver && game.currentPosition.sideToMove == (if (topIsBlack) ChessColor.BLACK else ChessColor.WHITE),
+                isActiveTurn = topActive,
+                turnLabel = if (config.isPassAndPlay) "To move" else if (botThinking) "Thinking..." else "Bot turn",
                 clockMillis = if (hasClock) (if (topIsBlack) blackMillis else whiteMillis) else null,
                 captured = if (topIsBlack) capByBlack else capByWhite,
                 advantage = if (topIsBlack) (-balance).coerceAtLeast(0) else balance.coerceAtLeast(0),
@@ -713,6 +810,37 @@ fun ActiveMatchScreen(
                     Text("Last move", style = ChessMeTypography.bodySmall, color = palette.mutedText)
                     AlgebraicMoveKeycap(notation = lastMoveLabel)
                 }
+            }
+        }
+
+        // Live horizontal evaluation strip for Assisted & Coach modes
+        if (!config.isPassAndPlay && config.assistPreset != AssistPreset.PURE) {
+            val whitePct = (WinProbabilityModel.winPercentFromWhiteCp(evalWhiteCp) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
+            val evalStr = run {
+                val p = evalWhiteCp / 100.0
+                if (evalWhiteCp >= 0) "+%.1f".format(p) else "%.1f".format(p)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (palette.isDark) Color(0xFF2B2D33) else Color(0xFF2D2A26))
+                        .border(0.5.dp, palette.hairline, RoundedCornerShape(4.dp))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(whitePct)
+                            .background(if (palette.isDark) Color(0xFFEBE7DF) else Color(0xFFFDFBF7))
+                    )
+                }
+                Text(evalStr, style = ChessMeTypography.monoSmall, color = palette.secondaryText, maxLines = 1, softWrap = false)
             }
         }
 
@@ -742,7 +870,7 @@ fun ActiveMatchScreen(
                     .clip(ChessMeRadii.control)
                     .background(palette.cardSurface)
                     .border(1.dp, palette.hairline, ChessMeRadii.control)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -764,18 +892,39 @@ fun ActiveMatchScreen(
                             }
                         }
                     )
+                    UtilityChip(
+                        icon = Icons.Outlined.Refresh,
+                        label = "Undo",
+                        enabled = !game.status.isOver && game.moves.isNotEmpty(),
+                        onClick = {
+                            if (!game.status.isOver && game.moves.isNotEmpty()) {
+                                game = game.undo(1)
+                            }
+                        }
+                    )
                 } else {
+                    if (hasClock) {
+                        UtilityChip(
+                            icon = if (paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                            label = if (paused) "Resume" else "Pause",
+                            onClick = { paused = !paused }
+                        )
+                    }
                     if (config.assistPreset != AssistPreset.PURE) {
                         UtilityChip(
                             icon = Icons.Outlined.Lightbulb,
                             label = "Hint",
+                            enabled = !botThinking && !game.status.isOver,
                             onClick = {
+                                if (botThinking || game.status.isOver) return@UtilityChip
+                                val posSnapshot = game.currentPosition
                                 scope.launch {
-                                    val res = engine.analyzeOnce(game.currentPosition.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 250L))
-                                    val best = res.bestMoveUci?.let { game.currentPosition.findLegalUciMove(it) }
+                                    val res = engine.analyzeOnce(posSnapshot.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 250L))
+                                    if (game.currentPosition.zobristHash != posSnapshot.zobristHash) return@launch
+                                    val best = res.bestMoveUci?.let { posSnapshot.findLegalUciMove(it) }
                                     if (best != null) {
                                         hintArrows = listOf(BoardArrow(best.from.index, best.to.index, ArrowKind.BEST_MOVE))
-                                        liveCoachNote = "Coach suggests ${SanCodec.toSan(game.currentPosition, best)}."
+                                        liveCoachNote = "Coach suggests ${SanCodec.toSan(posSnapshot, best)}"
                                     }
                                 }
                             }
@@ -783,8 +932,9 @@ fun ActiveMatchScreen(
                         UtilityChip(
                             icon = Icons.Outlined.Refresh,
                             label = "Undo",
+                            enabled = !botThinking && !game.status.isOver && game.moves.size >= 2,
                             onClick = {
-                                if (!botThinking && game.moves.size >= 2) {
+                                if (!botThinking && !game.status.isOver && game.moves.size >= 2) {
                                     game = game.undo(2)
                                     hintArrows = emptyList()
                                     liveCoachNote = null
@@ -796,24 +946,75 @@ fun ActiveMatchScreen(
                 UtilityChip(
                     icon = Icons.Outlined.Handshake,
                     label = "Draw",
-                    onClick = {
-                        if (!game.status.isOver) {
-                            game = game.copy(forcedStatus = GameStatus.DRAW_AGREEMENT)
-                            persistFinishedGame(game)
-                        }
-                    }
+                    enabled = !game.status.isOver,
+                    onClick = { if (!game.status.isOver) pendingConfirmAction = "draw" }
                 )
                 UtilityChip(
                     icon = Icons.Outlined.Flag,
                     label = "Resign",
-                    onClick = {
-                        if (!game.status.isOver) {
-                            val res = if (game.currentPosition.sideToMove == ChessColor.WHITE) GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
-                            game = game.copy(forcedStatus = res)
-                            persistFinishedGame(game)
+                    enabled = !game.status.isOver,
+                    onClick = { if (!game.status.isOver) pendingConfirmAction = "resign" }
+                )
+            }
+
+            // Lightweight inline confirmation bar for destructive match actions (Resign / Draw / Leave)
+            val confirmAction = pendingConfirmAction
+            if (confirmAction != null && !game.status.isOver) {
+                Spacer(modifier = Modifier.height(8.dp))
+                HairlineCard(accentBorder = palette.negative.copy(alpha = 0.5f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when (confirmAction) {
+                                "resign" -> "Resign this match?"
+                                "draw" -> "Agree to a draw?"
+                                else -> "Leave match in progress?"
+                            },
+                            style = ChessMeTypography.labelMedium,
+                            color = palette.primaryText,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChessMeSecondaryButton(
+                                text = "Cancel",
+                                onClick = { pendingConfirmAction = null },
+                                modifier = Modifier.height(36.dp)
+                            )
+                            ChessMeSecondaryButton(
+                                text = when (confirmAction) {
+                                    "resign" -> "Resign"
+                                    "draw" -> "Draw"
+                                    else -> "Leave"
+                                },
+                                selected = true,
+                                onClick = {
+                                    pendingConfirmAction = null
+                                    when (confirmAction) {
+                                        "resign" -> {
+                                            val resigningSide = if (config.isPassAndPlay) game.currentPosition.sideToMove else config.playerSide
+                                            val res = if (resigningSide == ChessColor.WHITE) GameStatus.RESIGNED_WHITE else GameStatus.RESIGNED_BLACK
+                                            game = game.copy(forcedStatus = res)
+                                            persistFinishedGame(game)
+                                            feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
+                                        }
+                                        "draw" -> {
+                                            game = game.copy(forcedStatus = GameStatus.DRAW_AGREEMENT)
+                                            persistFinishedGame(game)
+                                            feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
+                                        }
+                                        else -> onExit()
+                                    }
+                                },
+                                modifier = Modifier.height(36.dp)
+                            )
                         }
                     }
-                )
+                }
             }
 
             if (liveCoachNote != null && !game.status.isOver) {
@@ -833,13 +1034,13 @@ fun ActiveMatchScreen(
                 HairlineCard(accentBorder = palette.accent) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Game finished · ${game.status.resultString} (${game.status.name.lowercase().replace('_', ' ')})",
+                            text = formatGameStatus(game.status),
                             style = ChessMeTypography.titleMedium,
                             color = palette.primaryText
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMePrimaryButton(
-                                text = "Open Coach Review",
+                                text = "Review game",
                                 onClick = { savedGameId?.let(onOpenGameReview) },
                                 enabled = savedGameId != null,
                                 modifier = Modifier.weight(1.4f)
@@ -849,10 +1050,14 @@ fun ActiveMatchScreen(
                                 onClick = {
                                     game = ChessGame(startPos)
                                     savedGameId = null
+                                    botThinking = false
+                                    paused = false
+                                    pendingConfirmAction = null
                                     whiteMillis = config.timeControl.baseSeconds * 1000L
                                     blackMillis = config.timeControl.baseSeconds * 1000L
                                     liveCoachNote = null
                                     hintArrows = emptyList()
+                                    evalWhiteCp = 20
                                 },
                                 modifier = Modifier.weight(1f).height(46.dp)
                             )
@@ -863,7 +1068,7 @@ fun ActiveMatchScreen(
         }
 
         // BOTTOM PLAYER BAR (upright)
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             if (lastMoveLabel != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -879,6 +1084,7 @@ fun ActiveMatchScreen(
                 name = if (config.isPassAndPlay) (if (bottomIsWhite) "White" else "Black") else preferences.profileName,
                 initial = if (bottomIsWhite) "W" else "B",
                 isActiveTurn = !game.status.isOver && game.currentPosition.sideToMove == (if (bottomIsWhite) ChessColor.WHITE else ChessColor.BLACK),
+                turnLabel = if (config.isPassAndPlay) "To move" else "Your turn",
                 clockMillis = if (hasClock) (if (bottomIsWhite) whiteMillis else blackMillis) else null,
                 captured = if (bottomIsWhite) capByWhite else capByBlack,
                 advantage = if (bottomIsWhite) balance.coerceAtLeast(0) else (-balance).coerceAtLeast(0),
@@ -894,6 +1100,7 @@ private fun PlayerBarCard(
     name: String,
     initial: String,
     isActiveTurn: Boolean,
+    turnLabel: String,
     clockMillis: Long?,
     captured: List<PieceType>,
     advantage: Int,
@@ -911,7 +1118,11 @@ private fun PlayerBarCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Box(
                 modifier = Modifier
                     .size(34.dp)
@@ -926,10 +1137,10 @@ private fun PlayerBarCard(
                 )
             }
             Column {
-                Text(name, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                Text(name, style = ChessMeTypography.titleMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (isActiveTurn) {
-                        Text("Your turn", style = ChessMeTypography.bodySmall, color = palette.positive)
+                        Text(turnLabel, style = ChessMeTypography.bodySmall, color = palette.positive, maxLines = 1, softWrap = false)
                         if (advantage > 0) Spacer(modifier = Modifier.width(6.dp))
                     }
                     captured.take(6).forEach { pt ->
@@ -956,7 +1167,9 @@ private fun PlayerBarCard(
                 Text(
                     text = formatClock(clockMillis),
                     style = ChessMeTypography.clockLarge,
-                    color = if (isActiveTurn) palette.primaryButtonFg else palette.secondaryText
+                    color = if (isActiveTurn) palette.primaryButtonFg else palette.secondaryText,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -968,14 +1181,16 @@ private fun UtilityChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     selected: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
     Row(
         modifier = Modifier
+            .sizeIn(minHeight = 38.dp)
             .clip(ChessMeRadii.tag)
-            .background(if (selected) palette.accentSoft else Color.Transparent)
-            .clickable(onClick = onClick)
+            .background(if (selected && enabled) palette.accentSoft else Color.Transparent)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -983,15 +1198,41 @@ private fun UtilityChip(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) palette.accent else palette.secondaryText,
+            tint = when {
+                !enabled -> palette.mutedText.copy(alpha = 0.5f)
+                selected -> palette.accent
+                else -> palette.secondaryText
+            },
             modifier = Modifier.size(15.dp)
         )
         Text(
             text = label,
             style = ChessMeTypography.bodySmall,
-            color = if (selected) palette.accent else palette.primaryText
+            color = when {
+                !enabled -> palette.mutedText.copy(alpha = 0.6f)
+                selected -> palette.accent
+                else -> palette.primaryText
+            },
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+private fun formatGameStatus(status: GameStatus): String = when (status) {
+    GameStatus.CHECKMATE_WHITE_WINS -> "Checkmate · White wins (1-0)"
+    GameStatus.CHECKMATE_BLACK_WINS -> "Checkmate · Black wins (0-1)"
+    GameStatus.RESIGNED_WHITE -> "White resigned · Black wins (0-1)"
+    GameStatus.RESIGNED_BLACK -> "Black resigned · White wins (1-0)"
+    GameStatus.TIMEOUT_WHITE_WINS -> "Timeout · White wins (1-0)"
+    GameStatus.TIMEOUT_BLACK_WINS -> "Timeout · Black wins (0-1)"
+    GameStatus.STALEMATE -> "Draw by stalemate (½-½)"
+    GameStatus.DRAW_FIFTY_MOVE -> "Draw by fifty-move rule (½-½)"
+    GameStatus.DRAW_THREEFOLD -> "Draw by repetition (½-½)"
+    GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "Draw · insufficient material (½-½)"
+    GameStatus.DRAW_AGREEMENT -> "Draw by agreement (½-½)"
+    GameStatus.IN_PROGRESS -> "In progress"
 }
 
 private fun formatClock(millis: Long): String {

@@ -32,7 +32,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.Palette
@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,7 @@ import com.chessme.core.database.PuzzleContent
 import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeIconButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.HairlineCard
@@ -367,6 +369,7 @@ fun LearnHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -384,16 +387,20 @@ fun LearnHomeScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Daily puzzles",
                             style = ChessMeTypography.titleMedium,
-                            color = palette.primaryText
+                            color = palette.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Rating ${stats.puzzleRating} · ${stats.puzzleStreak} streak · 5,500 offline",
                             style = ChessMeTypography.monoSmall,
-                            color = palette.secondaryText
+                            color = palette.secondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -432,24 +439,18 @@ fun PillarCatalogScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(ChessMeRadii.control)
-                    .background(palette.cardSurface)
-                    .border(1.dp, palette.hairline, ChessMeRadii.control)
-                    .clickable(onClick = onBack),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-            }
-            Column {
-                Text(title, style = ChessMeTypography.headlineMedium, color = palette.primaryText)
-                Text("${lessons.size} open lessons · tap any to start", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+            ChessMeIconButton(
+                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${lessons.size} open lessons · tap any to start", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         HairlineDivider()
@@ -530,11 +531,16 @@ fun InteractiveLessonScreen(
         allLessons.getOrNull(idx + 1)?.id
     }
 
-    var step by remember(lessonId) { mutableIntStateOf(1) } // 1=Concept, 2=Practice, 3=PlayOut, 4=Mastered
+    val savedStep = remember(lessonId) {
+        val rec = journalRepo.getLessonProgressMap()[lesson.id]
+        if (rec == null || rec.mastered) 1 else rec.currentStep.coerceIn(1, 3)
+    }
+    var step by remember(lessonId) { mutableIntStateOf(savedStep) } // 1=Concept, 2=Practice, 3=PlayOut, 4=Mastered
+    var maxReachedStep by remember(lessonId) { mutableIntStateOf(savedStep) }
     var practicePosition by remember(lessonId) {
         mutableStateOf(Position.fromFen(lesson.practiceFen).getOrDefault(Position.INITIAL))
     }
-    var practiceSolved by remember(lessonId) { mutableStateOf(false) }
+    var practiceSolved by remember(lessonId) { mutableStateOf(savedStep > 2) }
     var practiceFeedback by remember(lessonId) { mutableStateOf(lesson.practicePrompt) }
     var practiceLastMove by remember(lessonId) { mutableStateOf<Pair<Square, Square>?>(null) }
     var showHintArrow by remember(lessonId) { mutableStateOf(false) }
@@ -547,8 +553,18 @@ fun InteractiveLessonScreen(
     var botThinking by remember(lessonId) { mutableStateOf(false) }
     var playoutUserMoves by remember(lessonId) { mutableIntStateOf(0) }
     val botSelector = remember(engine) { HumanizedBotMoveSelector(engine) }
+    val conceptSide = remember(lessonId) {
+        Position.fromFen(lesson.conceptFen).getOrDefault(Position.INITIAL).sideToMove
+    }
+    val practiceUserSide = remember(lessonId) {
+        Position.fromFen(lesson.practiceFen).getOrDefault(Position.INITIAL).sideToMove
+    }
     val playoutUserSide = remember(lessonId) {
         Position.fromFen(lesson.playoutFen).getOrDefault(Position.INITIAL).sideToMove
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { tts.stop() }
     }
 
     val stepLabel = when (step) {
@@ -558,17 +574,26 @@ fun InteractiveLessonScreen(
         else -> "Mastered"
     }
 
-    // If playout starts on bot's turn, let bot move first
-    LaunchedEffect(step, lessonId) {
-        if (step == 3 && playoutGame.moves.isEmpty() && playoutGame.currentPosition.sideToMove != playoutUserSide) {
+    // Drive Step 3 bot replies via LaunchedEffect so Reset/Undo/Next Lesson cancel cleanly with zero crash risk
+    LaunchedEffect(lessonId, step, playoutGame.moves.size) {
+        if (step == 3 && !playoutGame.status.isOver && playoutGame.currentPosition.sideToMove != playoutUserSide) {
             botThinking = true
-            delay(300)
-            val bot = BotCatalog.bots.minBy { kotlin.math.abs(it.elo - lesson.playoutBotElo) }
-            val reply = botSelector.chooseMove(playoutGame.currentPosition, bot, 1)
-            if (reply != null) {
-                playoutGame = playoutGame.playMove(reply)
+            try {
+                val expectedHash = playoutGame.currentPosition.zobristHash
+                delay(240)
+                val bot = BotCatalog.bots.minBy { kotlin.math.abs(it.elo - lesson.playoutBotElo) }
+                val reply = botSelector.chooseMove(playoutGame.currentPosition, bot, playoutGame.moves.size)
+                if (reply != null && playoutGame.currentPosition.zobristHash == expectedHash) {
+                    playoutGame = playoutGame.playMove(reply)
+                    feedback.play(
+                        if (reply.isCapture) BoardSoundEvent.CAPTURE else BoardSoundEvent.MOVE,
+                        preferences.soundEnabled,
+                        preferences.hapticsEnabled
+                    )
+                }
+            } finally {
+                botThinking = false
             }
-            botThinking = false
         }
     }
 
@@ -577,6 +602,13 @@ fun InteractiveLessonScreen(
         2 -> practicePosition
         3 -> playoutGame.currentPosition
         else -> practicePosition
+    }
+
+    val boardFlipped = when (step) {
+        1 -> conceptSide == com.chessme.core.chess.Color.BLACK
+        2 -> practiceUserSide == com.chessme.core.chess.Color.BLACK
+        3 -> playoutUserSide == com.chessme.core.chess.Color.BLACK
+        else -> practiceUserSide == com.chessme.core.chess.Color.BLACK
     }
 
     val activeArrows: List<BoardArrow> = when (step) {
@@ -601,30 +633,25 @@ fun InteractiveLessonScreen(
             .fillMaxSize()
             .background(palette.pageBackground)
             .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
         // Top 4-step mastery progress bar matching Stitch Interactive Coach Lesson
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(ChessMeRadii.control)
-                    .background(palette.cardSurface)
-                    .border(1.dp, palette.hairline, ChessMeRadii.control)
-                    .clickable {
-                        tts.stop()
-                        onClose()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close lesson", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-            }
+            ChessMeIconButton(
+                icon = Icons.Outlined.Close,
+                contentDescription = "Close lesson",
+                onClick = {
+                    tts.stop()
+                    onClose()
+                }
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -632,16 +659,24 @@ fun InteractiveLessonScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     for (seg in 1..4) {
+                        val canJump = seg <= maxReachedStep
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(if (seg <= step) palette.accent else palette.raisedSurface)
-                        )
+                                .height(16.dp)
+                                .then(if (canJump) Modifier.clickable { step = seg } else Modifier),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(if (seg <= step) palette.accent else palette.raisedSurface)
+                            )
+                        }
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -652,7 +687,7 @@ fun InteractiveLessonScreen(
             }
 
             Text(
-                text = "+${lesson.xpReward} xp",
+                text = "+${lesson.xpReward} XP",
                 style = ChessMeTypography.monoSmall,
                 color = palette.secondaryText
             )
@@ -662,19 +697,24 @@ fun InteractiveLessonScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 6.dp),
+                .padding(top = 4.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "Lesson ${lesson.orderIndex} · ${lesson.pillar}",
                 style = ChessMeTypography.bodySmall,
-                color = palette.accent
+                color = palette.accent,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             ChessMeSecondaryButton(
                 text = "Listen",
                 leadingIcon = Icons.AutoMirrored.Outlined.VolumeUp,
+                enabled = preferences.ttsEnabled,
                 onClick = {
+                    if (!preferences.ttsEnabled) return@ChessMeSecondaryButton
                     val spoken = when (step) {
                         1 -> "${lesson.conceptHeadline}. ${lesson.conceptBody}"
                         2 -> CoachExplanationGenerator.toSpokenTts(lesson.practiceSolutionSan, practiceFeedback)
@@ -683,7 +723,7 @@ fun InteractiveLessonScreen(
                     }
                     tts.speak(spoken)
                 },
-                modifier = Modifier.height(34.dp)
+                modifier = Modifier.height(38.dp)
             )
         }
 
@@ -703,8 +743,8 @@ fun InteractiveLessonScreen(
             text = when (step) {
                 1 -> lesson.conceptBody
                 2 -> lesson.practicePrompt
-                3 -> "${lesson.playoutGoal} (${playoutUserMoves} moves played)"
-                else -> "Scheduled into your spaced-repetition review queue."
+                3 -> "${lesson.playoutGoal} ($playoutUserMoves moves played)"
+                else -> "Scheduled into your spaced-repetition review queue"
             },
             style = ChessMeTypography.bodySmall,
             color = palette.secondaryText,
@@ -716,8 +756,13 @@ fun InteractiveLessonScreen(
         // Main interactive chessboard
         ChessBoard(
             position = activeBoardPosition,
-            flipped = activeBoardPosition.sideToMove == com.chessme.core.chess.Color.BLACK && step != 3,
+            flipped = boardFlipped,
             interactive = (step == 2 && !practiceSolved) || (step == 3 && !botThinking && !playoutGame.status.isOver),
+            allowedSide = when (step) {
+                2 -> practiceUserSide
+                3 -> playoutUserSide
+                else -> null
+            },
             pieceSet = preferences.pieceSet,
             hatchedDarkSquares = preferences.hatchedDarkSquares,
             coordinatesMode = preferences.coordinatesMode,
@@ -745,7 +790,7 @@ fun InteractiveLessonScreen(
                         practiceFeedback = lesson.practiceRefutations[uci]
                             ?: "$san does not achieve the main idea here. Look for a forcing move that creates an immediate threat."
                     }
-                } else if (step == 3) {
+                } else if (step == 3 && !botThinking && !playoutGame.status.isOver) {
                     playoutGame = playoutGame.playMove(move)
                     playoutUserMoves++
                     feedback.play(
@@ -753,23 +798,7 @@ fun InteractiveLessonScreen(
                         preferences.soundEnabled,
                         preferences.hapticsEnabled
                     )
-                    if (!playoutGame.status.isOver) {
-                        botThinking = true
-                        scope.launch {
-                            delay(240)
-                            val bot = BotCatalog.bots.minBy { kotlin.math.abs(it.elo - lesson.playoutBotElo) }
-                            val reply = botSelector.chooseMove(playoutGame.currentPosition, bot, playoutGame.moves.size)
-                            if (reply != null) {
-                                playoutGame = playoutGame.playMove(reply)
-                                feedback.play(
-                                    if (reply.isCapture) BoardSoundEvent.CAPTURE else BoardSoundEvent.MOVE,
-                                    preferences.soundEnabled,
-                                    preferences.hapticsEnabled
-                                )
-                            }
-                            botThinking = false
-                        }
-                    } else {
+                    if (playoutGame.status.isOver) {
                         feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
                     }
                 }
@@ -780,10 +809,8 @@ fun InteractiveLessonScreen(
 
         // Coach dock with AlgebraicMoveKeycap + calm feedback + controls
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column {
                 if (step == 2 && practiceSolved) {
@@ -798,19 +825,19 @@ fun InteractiveLessonScreen(
                 }
                 Text(
                     text = when {
-                        step == 1 -> "Study the arrows on the board, then try finding the winning idea yourself."
+                        step == 1 -> "Study the arrows on the board, then find the winning idea yourself."
                         step == 2 -> practiceFeedback
                         step == 3 && botThinking -> "Coach bot is responding..."
-                        step == 3 && playoutGame.status.isOver -> "Position finished (${playoutGame.status.resultString}). Tap Finish to record mastery."
+                        step == 3 && playoutGame.status.isOver -> "Position finished (${playoutGame.status.resultString}). Tap Mark mastered to save progress."
                         step == 3 -> "Play at least 3 solid moves or finish checkmate to prove you grasp the technique."
-                        else -> "You earned +${lesson.xpReward} XP and added this concept to your spaced-repetition deck."
+                        else -> "Earned +${lesson.xpReward} XP and added this concept to your spaced-repetition deck."
                     },
                     style = ChessMeTypography.bodyMedium,
                     color = palette.secondaryText
                 )
             }
 
-            Column(modifier = Modifier.padding(bottom = 12.dp)) {
+            Column(modifier = Modifier.padding(bottom = 16.dp)) {
                 if (step == 2) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -824,7 +851,7 @@ fun InteractiveLessonScreen(
                         )
                         ChessMeSecondaryButton(
                             text = "Show why",
-                            leadingIcon = Icons.Outlined.HelpOutline,
+                            leadingIcon = Icons.AutoMirrored.Outlined.HelpOutline,
                             onClick = { showWhyArrows = !showWhyArrows },
                             selected = showWhyArrows,
                             modifier = Modifier.weight(1f)
@@ -850,9 +877,11 @@ fun InteractiveLessonScreen(
                         ChessMeSecondaryButton(
                             text = "Undo",
                             leadingIcon = Icons.Outlined.Refresh,
+                            enabled = !botThinking && playoutGame.moves.size >= 2,
                             onClick = {
                                 if (!botThinking && playoutGame.moves.size >= 2) {
                                     playoutGame = playoutGame.undo(2)
+                                    playoutUserMoves = (playoutUserMoves - 1).coerceAtLeast(0)
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -871,8 +900,8 @@ fun InteractiveLessonScreen(
                 ChessMePrimaryButton(
                     text = when (step) {
                         1 -> "Start practice →"
-                        2 -> if (practiceSolved) "Play it out vs. bot →" else "Play the move on the board"
-                        3 -> "Complete & mark mastered"
+                        2 -> if (practiceSolved) "Play it out vs. bot →" else "Play your move"
+                        3 -> "Mark mastered"
                         else -> if (nextLessonId != null) "Next lesson →" else "Back to curriculum"
                     },
                     enabled = step != 2 || practiceSolved,
@@ -880,11 +909,17 @@ fun InteractiveLessonScreen(
                         when (step) {
                             1 -> {
                                 step = 2
-                                journalRepo.saveLessonProgress(lesson.id, step = 1, mastered = false)
+                                maxReachedStep = maxOf(maxReachedStep, 2)
+                                journalRepo.saveLessonProgress(lesson.id, step = 2, mastered = false)
                             }
-                            2 -> step = 3
+                            2 -> {
+                                step = 3
+                                maxReachedStep = maxOf(maxReachedStep, 3)
+                                journalRepo.saveLessonProgress(lesson.id, step = 3, mastered = false)
+                            }
                             3 -> {
                                 step = 4
+                                maxReachedStep = 4
                                 journalRepo.saveLessonProgress(lesson.id, step = 4, mastered = true, xpAwarded = lesson.xpReward)
                                 feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
                             }
@@ -909,13 +944,29 @@ fun PuzzleTrainerScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
-    val scope = rememberCoroutineScope()
     val motifs = remember { contentRepo.getAvailablePuzzleMotifs() }
     var selectedMotif by remember { mutableStateOf("All") }
     val stats = remember(revision) { journalRepo.getUserStats(emptyList()) }
+    var solvedSessionIds by remember { mutableStateOf(emptySet<String>()) }
 
-    val puzzles = remember(selectedMotif) {
-        contentRepo.getPuzzles(motif = selectedMotif, minRating = 400, maxRating = 2500, limit = 60)
+    val initialTargetRating = remember(selectedMotif) { stats.puzzleRating }
+    val puzzles = remember(selectedMotif, initialTargetRating) {
+        val narrow = contentRepo.getPuzzles(
+            motif = selectedMotif,
+            minRating = (initialTargetRating - 280).coerceAtLeast(400),
+            maxRating = (initialTargetRating + 280).coerceAtMost(2600),
+            targetRating = initialTargetRating,
+            excludeIds = solvedSessionIds,
+            limit = 60
+        )
+        if (narrow.size >= 15) narrow else contentRepo.getPuzzles(
+            motif = selectedMotif,
+            minRating = 400,
+            maxRating = 2600,
+            targetRating = initialTargetRating,
+            excludeIds = solvedSessionIds,
+            limit = 60
+        )
     }
     var puzzleIndex by remember(selectedMotif) { mutableIntStateOf(0) }
     val puzzle: PuzzleContent? = puzzles.getOrNull(puzzleIndex)
@@ -931,34 +982,47 @@ fun PuzzleTrainerScreen(
     var solved by remember(puzzle?.id) { mutableStateOf(false) }
     var failedOnce by remember(puzzle?.id) { mutableStateOf(false) }
     var showHint by remember(puzzle?.id) { mutableStateOf(false) }
+    var waitingForOpponent by remember(puzzle?.id) { mutableStateOf(true) }
 
-    // Lichess puzzles always start with move 0 as the opponent's setup move!
-    LaunchedEffect(puzzle?.id) {
+    // Lichess puzzles start with move 0 as opponent's setup move, and subsequent even steps are forced opponent replies.
+    // Driving both setup and forced replies via LaunchedEffect guarantees clean cancellation on Skip or Motif change.
+    LaunchedEffect(puzzle?.id, moveStepIndex) {
         val p = puzzle ?: return@LaunchedEffect
-        val startPos = Position.fromFen(p.fen).getOrNull() ?: return@LaunchedEffect
-        position = startPos
-        moveStepIndex = 0
-        solved = false
-        failedOnce = false
-        showHint = false
-        val setupMove = startPos.findLegalUciMove(p.movesUci.first())
-        if (setupMove != null) {
-            delay(280)
-            position = startPos.makeMove(setupMove)
-            lastMove = setupMove.from to setupMove.to
-            moveStepIndex = 1
-            val sideName = if (position.sideToMove == com.chessme.core.chess.Color.WHITE) "White" else "Black"
-            statusText = "$sideName to move · ${p.primaryMotif} (${p.rating})"
+        if (moveStepIndex == 0) {
+            waitingForOpponent = true
+            val startPos = Position.fromFen(p.fen).getOrNull() ?: return@LaunchedEffect
+            position = startPos
+            solved = false
+            failedOnce = false
+            showHint = false
+            val setupMove = startPos.findLegalUciMove(p.movesUci.first())
+            if (setupMove != null) {
+                delay(280)
+                position = startPos.makeMove(setupMove)
+                lastMove = setupMove.from to setupMove.to
+                moveStepIndex = 1
+                waitingForOpponent = false
+                val sideName = if (position.sideToMove == com.chessme.core.chess.Color.WHITE) "White" else "Black"
+                statusText = "$sideName to move · ${p.primaryMotif} (${p.rating})"
+            }
+        } else if (!solved && moveStepIndex % 2 == 0 && moveStepIndex < p.movesUci.size) {
+            waitingForOpponent = true
+            delay(260)
+            val oppUci = p.movesUci[moveStepIndex]
+            val oppMove = position.findLegalUciMove(oppUci)
+            if (oppMove != null) {
+                position = position.makeMove(oppMove)
+                lastMove = oppMove.from to oppMove.to
+                moveStepIndex++
+                statusText = "Keep calculating — find the follow-up"
+            }
+            waitingForOpponent = false
         }
     }
 
-    val playerSide = remember(puzzle?.id, moveStepIndex) {
-        if (moveStepIndex >= 1) {
-            val startPos = puzzle?.let { Position.fromFen(it.fen).getOrNull() }
-            startPos?.sideToMove?.opposite ?: com.chessme.core.chess.Color.WHITE
-        } else {
-            com.chessme.core.chess.Color.WHITE
-        }
+    val playerSide = remember(puzzle?.id) {
+        val startPos = puzzle?.let { Position.fromFen(it.fen).getOrNull() }
+        startPos?.sideToMove?.opposite ?: com.chessme.core.chess.Color.WHITE
     }
 
     val hintArrows = remember(showHint, puzzle?.id, moveStepIndex, position) {
@@ -974,31 +1038,38 @@ fun PuzzleTrainerScreen(
             .fillMaxSize()
             .background(palette.pageBackground)
             .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
-                Text("Offline puzzles", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
+                Text(
+                    "Offline puzzles",
+                    style = ChessMeTypography.headlineMedium,
+                    color = palette.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             Text(
                 text = "Elo ${stats.puzzleRating} · ${stats.puzzleStreak} streak",
                 style = ChessMeTypography.monoSmall,
-                color = palette.accent
+                color = palette.accent,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -1014,12 +1085,15 @@ fun PuzzleTrainerScreen(
                         .background(if (active) palette.accentSoft else palette.cardSurface)
                         .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
                         .clickable { selectedMotif = motif }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = motif,
                         style = ChessMeTypography.bodySmall,
-                        color = if (active) palette.accent else palette.secondaryText
+                        color = if (active) palette.accent else palette.secondaryText,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1029,7 +1103,8 @@ fun PuzzleTrainerScreen(
             ChessBoard(
                 position = position,
                 flipped = playerSide == com.chessme.core.chess.Color.BLACK,
-                interactive = !solved && moveStepIndex >= 1,
+                interactive = !solved && !waitingForOpponent && moveStepIndex >= 1,
+                allowedSide = playerSide,
                 pieceSet = preferences.pieceSet,
                 hatchedDarkSquares = preferences.hatchedDarkSquares,
                 coordinatesMode = preferences.coordinatesMode,
@@ -1037,6 +1112,7 @@ fun PuzzleTrainerScreen(
                 arrows = hintArrows,
                 moveConfirmation = preferences.moveConfirmation,
                 onMoveAttempt = { move ->
+                    if (waitingForOpponent || solved) return@ChessBoard
                     val expected = puzzle.movesUci.getOrNull(moveStepIndex) ?: return@ChessBoard
                     if (move.toUci() == expected) {
                         val afterUser = position.makeMove(move)
@@ -1048,24 +1124,15 @@ fun PuzzleTrainerScreen(
 
                         if (moveStepIndex >= puzzle.movesUci.size) {
                             solved = true
-                            statusText = "Solved cleanly · +${if (failedOnce) 0 else 15} rating progress"
-                            if (!failedOnce) {
+                            solvedSessionIds = solvedSessionIds + puzzle.id
+                            val delta = if (!failedOnce) {
                                 journalRepo.recordPuzzleResult(puzzle.rating, solved = true)
-                            }
+                            } else 0
+                            val deltaStr = if (delta >= 0) "+$delta" else "$delta"
+                            statusText = "Solved cleanly · $deltaStr Elo"
                             feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
                         } else {
-                            // Play opponent's forced reply
-                            val oppUci = puzzle.movesUci[moveStepIndex]
-                            scope.launch {
-                                delay(260)
-                                val oppMove = position.findLegalUciMove(oppUci)
-                                if (oppMove != null) {
-                                    position = position.makeMove(oppMove)
-                                    lastMove = oppMove.from to oppMove.to
-                                    moveStepIndex++
-                                    statusText = "Keep calculating — find the follow-up"
-                                }
-                            }
+                            waitingForOpponent = true
                         }
                     } else {
                         feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
@@ -1094,16 +1161,17 @@ fun PuzzleTrainerScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(14.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 ChessMeSecondaryButton(
                     text = "Hint",
                     leadingIcon = Icons.Outlined.Lightbulb,
                     onClick = { showHint = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).height(46.dp)
                 )
                 ChessMePrimaryButton(
                     text = if (solved) "Next puzzle →" else "Skip puzzle",

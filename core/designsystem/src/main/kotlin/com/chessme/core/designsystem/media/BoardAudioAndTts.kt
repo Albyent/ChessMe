@@ -10,6 +10,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -23,6 +24,12 @@ enum class BoardSoundEvent {
  * Generates crisp percussive wooden taps in memory with zero external audio asset dependencies.
  */
 class BoardFeedbackController(private val context: Context) {
+
+    private val audioExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "ChessMe-BoardAudio").apply { isDaemon = true }
+    }
+    @Volatile
+    private var lastSoundAtMs: Long = 0L
 
     private val vibrator: Vibrator? = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -55,7 +62,10 @@ class BoardFeedbackController(private val context: Context) {
     }
 
     private fun playSynthesizedTone(event: BoardSoundEvent) {
-        Thread {
+        val now = System.currentTimeMillis()
+        if (now - lastSoundAtMs < 40L) return
+        lastSoundAtMs = now
+        audioExecutor.execute {
             runCatching {
                 val sampleRate = 22050
                 val durationMs = when (event) {
@@ -108,7 +118,7 @@ class BoardFeedbackController(private val context: Context) {
                 Thread.sleep(durationMs.toLong() + 30L)
                 track.release()
             }
-        }.start()
+        }
     }
 }
 

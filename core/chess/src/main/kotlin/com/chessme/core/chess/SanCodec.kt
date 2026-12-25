@@ -87,6 +87,8 @@ object SanCodec {
             s = s.dropLast(1)
         }
 
+        if (s.isEmpty()) return null
+
         val pieceType = if (s[0] in listOf('K', 'Q', 'R', 'B', 'N')) {
             val pt = PieceType.fromChar(s[0])!!
             s = s.substring(1)

@@ -147,7 +147,11 @@ class ContentDatabaseRepository(private val context: Context) {
             val q = "%${query.trim()}%"
             args.add(q); args.add(q); args.add(q)
         }
-        val order = if (sortByWinRate) "white_win_pct DESC, master_games DESC" else "popularity_rank ASC"
+        val order = when {
+            sortByWinRate && sideFilter == "Black" -> "black_win_pct DESC, master_games DESC"
+            sortByWinRate -> "white_win_pct DESC, master_games DESC"
+            else -> "popularity_rank ASC"
+        }
         val sql = buildString {
             append("SELECT id, eco, name, pgn, side, ply_count, master_games, white_win_pct, draw_pct, black_win_pct, popularity_rank FROM eco_openings")
             if (where.isNotEmpty()) append(" WHERE ").append(where.joinToString(" AND "))
@@ -256,6 +260,8 @@ class ContentDatabaseRepository(private val context: Context) {
         motif: String = "All",
         minRating: Int = 400,
         maxRating: Int = 2600,
+        targetRating: Int? = null,
+        excludeIds: Set<String> = emptySet(),
         limit: Int = 40
     ): List<PuzzleContent> {
         val out = ArrayList<PuzzleContent>(limit)
@@ -268,12 +274,20 @@ class ContentDatabaseRepository(private val context: Context) {
             where.add("primary_motif = ?")
             args.add(motif)
         }
-        val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif FROM puzzles WHERE ${where.joinToString(" AND ")} ORDER BY popularity DESC, id ASC LIMIT $limit"
+        val orderClause = if (targetRating != null) {
+            "ABS(rating - $targetRating) ASC, popularity DESC, id ASC"
+        } else {
+            "popularity DESC, id ASC"
+        }
+        val fetchLimit = (limit + excludeIds.size).coerceAtMost(200)
+        val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif FROM puzzles WHERE ${where.joinToString(" AND ")} ORDER BY $orderClause LIMIT $fetchLimit"
         openDb().rawQuery(sql, args.toTypedArray()).use { c ->
-            while (c.moveToNext()) {
+            while (c.moveToNext() && out.size < limit) {
+                val id = c.getString(0)
+                if (id in excludeIds) continue
                 out.add(
                     PuzzleContent(
-                        id = c.getString(0),
+                        id = id,
                         fen = c.getString(1),
                         movesUci = c.getString(2).split(' ').filter { it.isNotBlank() },
                         rating = c.getInt(3),

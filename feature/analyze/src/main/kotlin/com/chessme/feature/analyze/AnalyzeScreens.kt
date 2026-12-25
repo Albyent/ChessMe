@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,11 +20,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +72,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,6 +103,7 @@ import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
 import com.chessme.core.designsystem.board.SquareBadge
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeIconButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
@@ -129,6 +137,7 @@ fun AnalyzeHubScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
+    var gamePendingDelete by remember { mutableStateOf<SavedGameRecord?>(null) }
 
     Column(
         modifier = Modifier
@@ -160,7 +169,7 @@ fun AnalyzeHubScreen(
                 modifier = Modifier.weight(1f)
             )
             ChessMeSecondaryButton(
-                text = "Board editor",
+                text = "Editor",
                 leadingIcon = Icons.Outlined.Edit,
                 onClick = onOpenBoardEditor,
                 modifier = Modifier.weight(1f)
@@ -184,7 +193,7 @@ fun AnalyzeHubScreen(
         if (games.isEmpty()) {
             HairlineCard {
                 Text(
-                    "Finish a bot or pass-and-play game, or import a PGN to run an offline Coach Review.",
+                    "Finish a bot or pass-and-play game, or import a PGN to run an offline coach review.",
                     style = ChessMeTypography.bodyMedium,
                     color = palette.secondaryText,
                     modifier = Modifier.padding(16.dp)
@@ -201,11 +210,11 @@ fun AnalyzeHubScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
+                                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
                                     "${g.whiteName} vs. ${g.blackName}",
                                     style = ChessMeTypography.titleMedium,
@@ -217,24 +226,65 @@ fun AnalyzeHubScreen(
                                 Text(
                                     "${g.openingName} · ${g.result}",
                                     style = ChessMeTypography.bodySmall,
-                                    color = palette.secondaryText
+                                    color = palette.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                if (g.whiteAccuracy != null) {
-                                    Text(
-                                        "%.1f%%".format(g.whiteAccuracy),
-                                        style = ChessMeTypography.monoMedium,
-                                        color = palette.accent
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    if (g.whiteAccuracy != null) {
+                                        Text(
+                                            "%.1f%%".format(g.whiteAccuracy),
+                                            style = ChessMeTypography.monoMedium,
+                                            color = palette.accent
+                                        )
+                                    }
+                                    Text("Review →", style = ChessMeTypography.bodySmall, color = palette.accent, maxLines = 1, softWrap = false)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+                                        .clip(ChessMeRadii.tag)
+                                        .clickable(role = Role.Button) { gamePendingDelete = g },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Delete game",
+                                        tint = palette.mutedText,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Text("Review →", style = ChessMeTypography.bodySmall, color = palette.accent)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    val pendingDelete = gamePendingDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { gamePendingDelete = null },
+            title = { Text("Delete saved game", style = ChessMeTypography.headlineMedium) },
+            text = {
+                Text(
+                    "Remove ${pendingDelete.whiteName} vs. ${pendingDelete.blackName} from your local journal?",
+                    style = ChessMeTypography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    journalRepo.deleteSavedGame(pendingDelete.id)
+                    gamePendingDelete = null
+                }) { Text("Delete", color = palette.negative) }
+            },
+            dismissButton = {
+                TextButton(onClick = { gamePendingDelete = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showImportDialog) {
@@ -263,7 +313,7 @@ fun AnalyzeHubScreen(
                 TextButton(onClick = {
                     val trimmed = importText.trim()
                     if (trimmed.isEmpty()) {
-                        importError = "Paste a PGN or FEN first."
+                        importError = "Paste a PGN or FEN first"
                         return@TextButton
                     }
                     val fenParsed = Position.fromFen(trimmed)
@@ -288,7 +338,7 @@ fun AnalyzeHubScreen(
                             showImportDialog = false
                             onOpenGameReview(id)
                         } else {
-                            importError = "Could not parse as valid FEN or PGN."
+                            importError = "Could not parse as valid FEN or PGN"
                         }
                     }
                 }) { Text("Import") }
@@ -335,23 +385,64 @@ fun GameReviewScreen(
     var reviewRunning by remember(gameId) { mutableStateOf(false) }
 
     var currentPly by remember(gameId) { mutableIntStateOf(0) }
-    var autoPlaying by remember { mutableStateOf(false) }
-    var showingBestLine by remember { mutableStateOf(false) }
-    var bestLinePreviewPos by remember { mutableStateOf<Position?>(null) }
+    var autoPlaying by remember(gameId) { mutableStateOf(false) }
+    var showingBestLine by remember(gameId) { mutableStateOf(false) }
+    var bestLinePreviewPos by remember(gameId) { mutableStateOf<Position?>(null) }
+    var flipped by remember(gameId, savedGame?.blackName, preferences.profileName) {
+        mutableStateOf(
+            savedGame != null &&
+                savedGame.blackName.equals(preferences.profileName, ignoreCase = true) &&
+                !savedGame.whiteName.equals(preferences.profileName, ignoreCase = true)
+        )
+    }
+    var copiedPgnBanner by remember(gameId) { mutableStateOf(false) }
 
-    // Interactive "Retry Mistakes" drill state
-    var retryMistakesMode by remember { mutableStateOf(false) }
-    var retryIdx by remember { mutableIntStateOf(0) }
-    var retryFeedback by remember { mutableStateOf<String?>(null) }
+    // Interactive "Retry Mistakes" drill state (keyed on gameId)
+    var retryMistakesMode by remember(gameId) { mutableStateOf(false) }
+    var retryIdx by remember(gameId) { mutableIntStateOf(0) }
+    var retryMissesOnCurrent by remember(gameId) { mutableIntStateOf(0) }
+    var retryFeedback by remember(gameId) { mutableStateOf<String?>(null) }
 
-    // Automatically run offline Stockfish 19 Game Review if not cached yet
+    val notationListState = rememberLazyListState()
+
+    DisposableEffect(Unit) {
+        onDispose { tts.stop() }
+    }
+
+    LaunchedEffect(copiedPgnBanner) {
+        if (copiedPgnBanner) {
+            delay(1600)
+            copiedPgnBanner = false
+        }
+    }
+
+    LaunchedEffect(currentPly) {
+        if (currentPly > 0) {
+            notationListState.animateScrollToItem((currentPly - 1).coerceAtLeast(0))
+        }
+    }
+
+    // Automatically run offline Stockfish 19 Game Review if not cached yet (including ECO BOOK detection)
     LaunchedEffect(gameId, parsedPgn) {
         if (report != null || parsedPgn == null || savedGame == null) return@LaunchedEffect
         reviewRunning = true
+        val bookByPosKey = HashMap<String, String>()
+        var tmpPos = parsedPgn.initialPosition
+        val sanAccum = ArrayList<String>(16)
+        for (idx in 0 until minOf(16, parsedPgn.moves.size)) {
+            val node = parsedPgn.moves[idx]
+            tmpPos = tmpPos.makeMove(node.move)
+            sanAccum.add(node.san)
+            val eco = contentRepo.identifyOpeningByMoveList(sanAccum)
+            if (eco != null && eco.plyCount == sanAccum.size) {
+                bookByPosKey[tmpPos.positionKey()] = "${eco.name} (${eco.eco})"
+            }
+        }
         val reviewer = GameReviewEngine()
         val res = reviewer.reviewGame(
             initialPosition = parsedPgn.initialPosition,
             moves = parsedPgn.moves,
+            openingLookup = { posKey -> bookByPosKey[posKey] },
             evaluatePosition = { fen ->
                 val pos = Position.fromFen(fen).getOrDefault(Position.INITIAL)
                 val analysis = engine.analyzeOnce(
@@ -393,6 +484,27 @@ fun GameReviewScreen(
     }
 
     val moveReport: MoveAnalysisReport? = report?.moves?.getOrNull(currentPly - 1)
+    val retryableMistakes = remember(report) {
+        report?.mistakePlies.orEmpty().filter { ply ->
+            report?.moves?.getOrNull(ply - 1)?.bestMoveUci != null
+        }
+    }
+
+    // Best-line playback driven by LaunchedEffect so scrubbing/closing cancels cleanly with zero flicker
+    LaunchedEffect(showingBestLine, currentPly, moveReport?.fenBefore) {
+        if (!showingBestLine || moveReport == null || moveReport.bestLineSan.isEmpty()) {
+            bestLinePreviewPos = null
+            return@LaunchedEffect
+        }
+        var p = Position.fromFen(moveReport.fenBefore).getOrDefault(Position.INITIAL)
+        bestLinePreviewPos = p
+        for (san in moveReport.bestLineSan.take(4)) {
+            delay(650)
+            val m = SanCodec.parseSan(p, san) ?: break
+            p = p.makeMove(m)
+            bestLinePreviewPos = p
+        }
+    }
     val displayPos: Position = remember(bestLinePreviewPos, currentPly, parsedPgn, retryMistakesMode, moveReport) {
         when {
             bestLinePreviewPos != null -> bestLinePreviewPos!!
@@ -432,62 +544,76 @@ fun GameReviewScreen(
     ) {
         // Top bar matching Stitch Post-Game Coach Review
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable {
-                            tts.stop()
-                            onBack()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
-                Text("Game review", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = {
+                        tts.stop()
+                        onBack()
+                    }
+                )
+                Text(
+                    "Game review",
+                    style = ChessMeTypography.headlineMedium,
+                    color = palette.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable {
-                            savedGame?.pgn?.let { clipboard.setText(AnnotatedString(it)) }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy PGN", tint = palette.primaryText, modifier = Modifier.size(16.dp))
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Flip,
+                    contentDescription = "Flip board",
+                    selected = flipped,
+                    onClick = { flipped = !flipped }
+                )
+                ChessMeIconButton(
+                    icon = Icons.Outlined.ContentCopy,
+                    contentDescription = "Copy PGN",
+                    selected = copiedPgnBanner,
+                    onClick = {
+                        savedGame?.pgn?.let {
+                            clipboard.setText(AnnotatedString(it))
+                            copiedPgnBanner = true
+                        }
+                    }
+                )
 
-                val mistakes = report?.mistakePlies.orEmpty()
-                if (mistakes.isNotEmpty()) {
+                if (retryableMistakes.isNotEmpty()) {
                     ChessMeSecondaryButton(
-                        text = if (retryMistakesMode) "Exit retry" else "Retry ${mistakes.size} mistakes",
+                        text = if (retryMistakesMode) "Exit retry" else "Retry ${retryableMistakes.size}",
                         selected = retryMistakesMode,
                         onClick = {
+                            autoPlaying = false
+                            showingBestLine = false
+                            bestLinePreviewPos = null
                             retryMistakesMode = !retryMistakesMode
                             if (retryMistakesMode) {
                                 retryIdx = 0
-                                currentPly = mistakes.first()
-                                retryFeedback = "Find a stronger move than ${report?.moves?.getOrNull(currentPly - 1)?.san ?: ""}."
+                                retryMissesOnCurrent = 0
+                                currentPly = retryableMistakes.first()
+                                retryFeedback = "Find a stronger move than ${report?.moves?.getOrNull(currentPly - 1)?.san ?: ""}"
                             } else {
                                 retryFeedback = null
                             }
                         },
-                        modifier = Modifier.height(34.dp)
+                        modifier = Modifier.height(38.dp)
                     )
                 }
             }
+        }
+        if (copiedPgnBanner) {
+            Text("PGN copied to clipboard", style = ChessMeTypography.monoSmall, color = palette.accent, modifier = Modifier.padding(bottom = 4.dp))
         }
 
         if (reviewRunning) {
@@ -530,7 +656,10 @@ fun GameReviewScreen(
                         mistakePlies = rep.mistakePlies,
                         onSelectPly = { ply ->
                             autoPlaying = false
+                            showingBestLine = false
                             bestLinePreviewPos = null
+                            retryMistakesMode = false
+                            retryFeedback = null
                             currentPly = ply
                         }
                     )
@@ -538,57 +667,68 @@ fun GameReviewScreen(
             }
         }
 
-        // Unclipped 24dp Vertical Eval Bar + 8x8 ChessBoard
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            VerticalEvalBar(
-                whiteCp = currentWhiteCp,
-                label = evalLabel,
-                modifier = Modifier
-                    .width(26.dp)
-                    .height(340.dp)
-            )
-            val squareBadge = if (!retryMistakesMode && bestLinePreviewPos == null && moveReport != null) {
-                val playedMove = Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)
-                playedMove?.let { SquareBadge(it.to, moveReport.classification) }
-            } else null
+        // Dynamic-height 32dp Vertical Eval Bar matched exactly to 8x8 ChessBoard width
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val evalBarWidth = 32.dp
+            val gap = 8.dp
+            val boardHeight = (maxWidth - evalBarWidth - gap).coerceAtLeast(180.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VerticalEvalBar(
+                    whiteCp = currentWhiteCp,
+                    label = evalLabel,
+                    modifier = Modifier
+                        .width(evalBarWidth)
+                        .height(boardHeight)
+                )
+                val squareBadge = if (!retryMistakesMode && bestLinePreviewPos == null && moveReport != null) {
+                    val playedMove = Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)
+                    playedMove?.let { SquareBadge(it.to, moveReport.classification) }
+                } else null
 
-            ChessBoard(
-                position = displayPos,
-                interactive = retryMistakesMode,
-                pieceSet = preferences.pieceSet,
-                hatchedDarkSquares = preferences.hatchedDarkSquares,
-                coordinatesMode = preferences.coordinatesMode,
-                lastMove = if (bestLinePreviewPos == null && !retryMistakesMode && moveReport != null) {
-                    Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)?.let { it.from to it.to }
-                } else null,
-                arrows = if (retryMistakesMode || bestLinePreviewPos != null) emptyList() else moveReport?.arrows.orEmpty(),
-                squareBadge = squareBadge,
-                modifier = Modifier.weight(1f),
-                onMoveAttempt = { move ->
-                    if (retryMistakesMode && moveReport != null) {
-                        val best = moveReport.bestMoveUci
-                        if (move.toUci() == best) {
-                            feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                            val mistakes = report?.mistakePlies.orEmpty()
-                            if (retryIdx + 1 < mistakes.size) {
-                                retryIdx++
-                                currentPly = mistakes[retryIdx]
-                                retryFeedback = "Found ${moveReport.bestMoveSan}. Next mistake loaded."
+                ChessBoard(
+                    position = displayPos,
+                    flipped = flipped,
+                    interactive = retryMistakesMode && moveReport != null,
+                    pieceSet = preferences.pieceSet,
+                    hatchedDarkSquares = preferences.hatchedDarkSquares,
+                    coordinatesMode = preferences.coordinatesMode,
+                    lastMove = if (bestLinePreviewPos == null && !retryMistakesMode && moveReport != null) {
+                        Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)?.let { it.from to it.to }
+                    } else null,
+                    arrows = if (retryMistakesMode || bestLinePreviewPos != null) emptyList() else moveReport?.arrows.orEmpty(),
+                    squareBadge = squareBadge,
+                    modifier = Modifier.weight(1f),
+                    onMoveAttempt = { move ->
+                        if (retryMistakesMode && moveReport != null) {
+                            val best = moveReport.bestMoveUci
+                            if (move.toUci() == best) {
+                                feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
+                                retryMissesOnCurrent = 0
+                                if (retryIdx + 1 < retryableMistakes.size) {
+                                    retryIdx++
+                                    currentPly = retryableMistakes[retryIdx]
+                                    retryFeedback = "Found ${moveReport.bestMoveSan} — next mistake loaded"
+                                } else {
+                                    retryMistakesMode = false
+                                    retryFeedback = "All mistakes retried cleanly"
+                                }
                             } else {
-                                retryMistakesMode = false
-                                retryFeedback = "All mistakes retried cleanly."
+                                feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
+                                retryMissesOnCurrent++
+                                retryFeedback = if (retryMissesOnCurrent == 1) {
+                                    "Not quite — check forcing threats or safer squares and try once more"
+                                } else {
+                                    "Hint: try ${moveReport.bestMoveSan ?: "a safer move"} instead"
+                                }
                             }
-                        } else {
-                            feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                            retryFeedback = "Not quite — try ${moveReport.bestMoveSan ?: "a safer move"} instead."
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -621,32 +761,18 @@ fun GameReviewScreen(
                                 leadingIcon = Icons.Outlined.Route,
                                 selected = showingBestLine,
                                 onClick = {
-                                    if (showingBestLine) {
-                                        showingBestLine = false
-                                        bestLinePreviewPos = null
-                                    } else {
-                                        showingBestLine = true
-                                        scope.launch {
-                                            var p = Position.fromFen(moveReport.fenBefore).getOrDefault(Position.INITIAL)
-                                            bestLinePreviewPos = p
-                                            for (san in moveReport.bestLineSan.take(4)) {
-                                                delay(650)
-                                                if (!showingBestLine) break
-                                                val m = SanCodec.parseSan(p, san) ?: break
-                                                p = p.makeMove(m)
-                                                bestLinePreviewPos = p
-                                            }
-                                        }
-                                    }
+                                    autoPlaying = false
+                                    showingBestLine = !showingBestLine
                                 },
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.height(38.dp)
                             )
                         }
                         ChessMeSecondaryButton(
                             text = "Listen",
                             leadingIcon = Icons.AutoMirrored.Outlined.VolumeUp,
-                            onClick = { tts.speak(moveReport.spokenExplanation) },
-                            modifier = Modifier.height(36.dp)
+                            enabled = preferences.ttsEnabled,
+                            onClick = { if (preferences.ttsEnabled) tts.speak(moveReport.spokenExplanation) },
+                            modifier = Modifier.height(38.dp)
                         )
                     }
                 } else {
@@ -660,7 +786,7 @@ fun GameReviewScreen(
         val moves = parsedPgn?.moves.orEmpty()
         HairlineCard(modifier = Modifier.padding(bottom = 16.dp)) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyRow(state = notationListState, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(moves.size) { i ->
                         val ply = i + 1
                         val repMove = report?.moves?.getOrNull(i)
@@ -673,6 +799,8 @@ fun GameReviewScreen(
                                 autoPlaying = false
                                 bestLinePreviewPos = null
                                 showingBestLine = false
+                                retryMistakesMode = false
+                                retryFeedback = null
                                 currentPly = ply
                             }
                         )
@@ -684,32 +812,36 @@ fun GameReviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     PlaybackBtn(Icons.Outlined.FastRewind, "Start", Modifier.weight(1f)) {
-                        autoPlaying = false; bestLinePreviewPos = null; currentPly = 0
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = 0
                     }
                     PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Prev", Modifier.weight(1f)) {
-                        autoPlaying = false; bestLinePreviewPos = null; currentPly = (currentPly - 1).coerceAtLeast(0)
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = (currentPly - 1).coerceAtLeast(0)
                     }
                     Box(
                         modifier = Modifier
                             .weight(1.2f)
-                            .height(38.dp)
+                            .height(40.dp)
                             .clip(ChessMeRadii.control)
                             .background(palette.primaryButtonBg)
-                            .clickable { autoPlaying = !autoPlaying },
+                            .clickable(role = Role.Button) {
+                                showingBestLine = false
+                                retryMistakesMode = false
+                                autoPlaying = !autoPlaying
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             if (autoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = "Play",
+                            contentDescription = if (autoPlaying) "Pause" else "Play",
                             tint = palette.primaryButtonFg,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next", Modifier.weight(1f)) {
-                        autoPlaying = false; bestLinePreviewPos = null; currentPly = (currentPly + 1).coerceAtMost(moves.size)
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = (currentPly + 1).coerceAtMost(moves.size)
                     }
                     PlaybackBtn(Icons.Outlined.FastForward, "End", Modifier.weight(1f)) {
-                        autoPlaying = false; bestLinePreviewPos = null; currentPly = moves.size
+                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; currentPly = moves.size
                     }
                 }
             }
@@ -736,27 +868,39 @@ private fun PlaybackBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, d
 private fun VerticalEvalBar(whiteCp: Int, label: String, modifier: Modifier = Modifier) {
     val palette = LocalChessMePalette.current
     val whiteFraction = (WinProbabilityModel.winPercentFromWhiteCp(whiteCp) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
+    val darkBar = if (palette.isDark) Color(0xFF23252B) else Color(0xFF211F1D)
+    val lightBar = if (palette.isDark) Color(0xFFECEAE4) else Color(0xFFFDFBF7)
+    val compactLabel = remember(label) {
+        if (label.length > 4 && !label.contains("M")) {
+            val v = label.toDoubleOrNull()
+            if (v != null && kotlin.math.abs(v) >= 10.0) {
+                if (v >= 0) "+${v.toInt()}" else "${v.toInt()}"
+            } else label
+        } else label
+    }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color(0xFF1F1D1B))
-            .border(1.dp, palette.hairline, RoundedCornerShape(6.dp))
+            .clip(ChessMeRadii.tag)
+            .background(darkBar)
+            .border(1.dp, palette.hairline, ChessMeRadii.tag)
+            .semantics { contentDescription = "Evaluation $label" }
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .fillMaxHeight(whiteFraction)
-                .background(Color(0xFFFDFBF7))
+                .background(lightBar)
         )
         Text(
-            text = label,
-            style = ChessMeTypography.monoSmall.copy(fontSize = 9.sp),
-            color = if (whiteCp >= 0) Color(0xFF1F1B16) else Color(0xFFFDFBF7),
+            text = compactLabel,
+            style = ChessMeTypography.monoSmall.copy(fontSize = 11.sp),
+            color = if (whiteCp >= 0) Color(0xFF171717) else Color(0xFFFAF9F6),
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier
                 .align(if (whiteCp >= 0) Alignment.BottomCenter else Alignment.TopCenter)
-                .padding(vertical = 4.dp)
+                .padding(vertical = 4.dp, horizontal = 1.dp)
         )
     }
 }
@@ -776,8 +920,9 @@ private fun EvalAreaGraph(
         modifier = Modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(ChessMeRadii.tag)
             .background(palette.raisedSurface.copy(alpha = 0.65f))
+            .semantics { contentDescription = "Game evaluation graph, ply $selectedPly of ${evalsWhiteCp.lastIndex}" }
             .pointerInput(evalsWhiteCp.size) {
                 detectTapGestures { offset ->
                     val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -846,6 +991,14 @@ fun AnalysisSandboxScreen(
     var game by remember(initialFen) { mutableStateOf(ChessGame(startPos)) }
     var flipped by remember { mutableStateOf(false) }
     var analysis by remember { mutableStateOf<EngineAnalysis?>(null) }
+    var copiedFen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copiedFen) {
+        if (copiedFen) {
+            delay(1500)
+            copiedFen = false
+        }
+    }
 
     val ecoMatch = remember(game.moves) {
         contentRepo.identifyOpeningByMoveList(game.moves.map { it.san })
@@ -879,24 +1032,22 @@ fun AnalysisSandboxScreen(
             .padding(horizontal = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
-                Column {
-                    Text("Analysis board", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Analysis board", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         ecoMatch?.let { "${it.name} · ${it.eco}" } ?: engine.engineName,
                         style = ChessMeTypography.monoSmall,
@@ -906,29 +1057,18 @@ fun AnalysisSandboxScreen(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable { flipped = !flipped },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Flip, contentDescription = "Flip board", tint = palette.primaryText, modifier = Modifier.size(16.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onOpenBoardEditor),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = "Board editor", tint = palette.primaryText, modifier = Modifier.size(16.dp))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Flip,
+                    contentDescription = "Flip board",
+                    selected = flipped,
+                    onClick = { flipped = !flipped }
+                )
+                ChessMeIconButton(
+                    icon = Icons.Outlined.Edit,
+                    contentDescription = "Board editor",
+                    onClick = onOpenBoardEditor
+                )
             }
         }
 
@@ -966,42 +1106,51 @@ fun AnalysisSandboxScreen(
         val whiteCp = analysis?.primaryLine?.score?.toWhiteCp(game.currentPosition.sideToMove) ?: 20
         val evalStr = analysis?.primaryLine?.score?.formatWhitePov(game.currentPosition.sideToMove) ?: "+0.2"
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            VerticalEvalBar(whiteCp = whiteCp, label = evalStr, modifier = Modifier.width(26.dp).height(340.dp))
-            ChessBoard(
-                position = game.currentPosition,
-                flipped = flipped,
-                interactive = true,
-                pieceSet = preferences.pieceSet,
-                hatchedDarkSquares = preferences.hatchedDarkSquares,
-                coordinatesMode = preferences.coordinatesMode,
-                lastMove = game.moves.lastOrNull()?.let { it.move.from to it.move.to },
-                arrows = pvArrows,
-                modifier = Modifier.weight(1f),
-                onMoveAttempt = { move ->
-                    game = game.playMove(move)
-                    feedback.play(
-                        if (move.isCapture) BoardSoundEvent.CAPTURE else BoardSoundEvent.MOVE,
-                        preferences.soundEnabled,
-                        preferences.hapticsEnabled
-                    )
-                }
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val evalBarWidth = 32.dp
+            val gap = 8.dp
+            val boardHeight = (maxWidth - evalBarWidth - gap).coerceAtLeast(180.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VerticalEvalBar(whiteCp = whiteCp, label = evalStr, modifier = Modifier.width(evalBarWidth).height(boardHeight))
+                ChessBoard(
+                    position = game.currentPosition,
+                    flipped = flipped,
+                    interactive = true,
+                    pieceSet = preferences.pieceSet,
+                    hatchedDarkSquares = preferences.hatchedDarkSquares,
+                    coordinatesMode = preferences.coordinatesMode,
+                    lastMove = game.moves.lastOrNull()?.let { it.move.from to it.move.to },
+                    arrows = pvArrows,
+                    modifier = Modifier.weight(1f),
+                    onMoveAttempt = { move ->
+                        game = game.playMove(move)
+                        feedback.play(
+                            if (move.isCapture) BoardSoundEvent.CAPTURE else BoardSoundEvent.MOVE,
+                            preferences.soundEnabled,
+                            preferences.hapticsEnabled
+                        )
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChessMeSecondaryButton("Undo", onClick = { game = game.undo(1) }, modifier = Modifier.weight(1f))
+            ChessMeSecondaryButton("Undo", onClick = { game = game.undo(1) }, enabled = game.moves.isNotEmpty(), modifier = Modifier.weight(1f))
             ChessMeSecondaryButton("Reset", onClick = { game = ChessGame(startPos) }, modifier = Modifier.weight(1f))
             ChessMeSecondaryButton(
-                "Copy FEN",
+                text = if (copiedFen) "Copied" else "Copy FEN",
                 leadingIcon = Icons.Outlined.ContentCopy,
-                onClick = { clipboard.setText(AnnotatedString(game.currentPosition.toFen())) },
+                selected = copiedFen,
+                onClick = {
+                    clipboard.setText(AnnotatedString(game.currentPosition.toFen()))
+                    copiedFen = true
+                },
                 modifier = Modifier.weight(1.2f)
             )
         }
@@ -1028,7 +1177,14 @@ fun BoardEditorScreen(
     var sideToMove by remember { mutableStateOf(ChessColor.WHITE) }
 
     val builtPos = remember(boardMap, sideToMove) {
-        Position.fromBoard(boardMap, sideToMove, CastlingRights.NONE)
+        val wkHome = boardMap[Square.fromAlgebraic("e1")!!] == Piece.WHITE_KING
+        val bkHome = boardMap[Square.fromAlgebraic("e8")!!] == Piece.BLACK_KING
+        var inferredCastling = CastlingRights.NONE
+        if (wkHome && boardMap[Square.fromAlgebraic("h1")!!] == Piece.WHITE_ROOK) inferredCastling = inferredCastling or CastlingRights.WHITE_KINGSIDE
+        if (wkHome && boardMap[Square.fromAlgebraic("a1")!!] == Piece.WHITE_ROOK) inferredCastling = inferredCastling or CastlingRights.WHITE_QUEENSIDE
+        if (bkHome && boardMap[Square.fromAlgebraic("h8")!!] == Piece.BLACK_ROOK) inferredCastling = inferredCastling or CastlingRights.BLACK_KINGSIDE
+        if (bkHome && boardMap[Square.fromAlgebraic("a8")!!] == Piece.BLACK_ROOK) inferredCastling = inferredCastling or CastlingRights.BLACK_QUEENSIDE
+        Position.fromBoard(boardMap, sideToMove, inferredCastling)
     }
     val fenValidation = remember(builtPos) { Position.fromFen(builtPos.toFen()) }
 
@@ -1041,29 +1197,27 @@ fun BoardEditorScreen(
             .padding(horizontal = 16.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(54.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(ChessMeRadii.control)
-                        .background(palette.cardSurface)
-                        .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
-                }
-                Text("Board editor", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ChessMeIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = "Back",
+                    onClick = onBack
+                )
+                Text("Board editor", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChessMeSecondaryButton("Start", onClick = { boardMap = Position.INITIAL.pieces().toMap() }, modifier = Modifier.height(34.dp))
+                ChessMeSecondaryButton("Start", onClick = { boardMap = Position.INITIAL.pieces().toMap() }, modifier = Modifier.height(38.dp))
                 ChessMeSecondaryButton("Clear", onClick = {
                     boardMap = mapOf(Square.fromAlgebraic("e1")!! to Piece.WHITE_KING, Square.fromAlgebraic("e8")!! to Piece.BLACK_KING)
-                }, modifier = Modifier.height(34.dp))
+                }, modifier = Modifier.height(38.dp))
             }
         }
 

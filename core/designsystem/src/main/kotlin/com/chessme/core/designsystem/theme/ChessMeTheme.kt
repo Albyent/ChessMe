@@ -11,9 +11,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -24,20 +26,51 @@ import com.chessme.core.database.BoardPaletteId
 import com.chessme.core.database.DuotoneSwatch
 import com.chessme.core.designsystem.R
 
+@OptIn(ExperimentalTextApi::class)
 val NewsreaderFontFamily = FontFamily(
-    Font(R.font.newsreader, FontWeight.Normal),
-    Font(R.font.newsreader, FontWeight.Medium)
+    Font(
+        resId = R.font.newsreader,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.newsreader,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    )
 )
 
+@OptIn(ExperimentalTextApi::class)
 val InstrumentSansFontFamily = FontFamily(
-    Font(R.font.instrument_sans, FontWeight.Normal),
-    Font(R.font.instrument_sans, FontWeight.Medium),
-    Font(R.font.instrument_sans, FontWeight.SemiBold)
+    Font(
+        resId = R.font.instrument_sans,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.instrument_sans,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    ),
+    Font(
+        resId = R.font.instrument_sans,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))
+    )
 )
 
+@OptIn(ExperimentalTextApi::class)
 val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium)
+    Font(
+        resId = R.font.jetbrains_mono,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))
+    ),
+    Font(
+        resId = R.font.jetbrains_mono,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))
+    )
 )
 
 @Immutable
@@ -189,7 +222,7 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
             hairline = Color(0xFF1F1B16).copy(alpha = 0.09f),
             primaryText = Color(0xFF1F1B16),
             secondaryText = Color(0xFF5E554A),
-            mutedText = Color(0xFF7B7266),
+            mutedText = Color(0xFF6B6257),
             accent = Color(0xFF2A5C45),
             onAccent = Color(0xFFFDFBF7),
             accentSoft = Color(0xFFE5EFE9),
@@ -208,7 +241,7 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
             hairline = Color(0xFFEDEDED).copy(alpha = 0.09f),
             primaryText = Color(0xFFEDEDED),
             secondaryText = Color(0xFFA1A1A6),
-            mutedText = Color(0xFF85858B),
+            mutedText = Color(0xFF8D8D93),
             accent = Color(0xFFD99B26),
             onAccent = Color(0xFF141415),
             accentSoft = Color(0xFF2C2314),
@@ -227,7 +260,7 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
             hairline = Color(0xFFECE8DE).copy(alpha = 0.09f),
             primaryText = Color(0xFFECE8DE),
             secondaryText = Color(0xFFA8B3AC),
-            mutedText = Color(0xFF7F8E85),
+            mutedText = Color(0xFF88978E),
             accent = Color(0xFFDFD1B5),
             onAccent = Color(0xFF111815),
             accentSoft = Color(0xFF25352E),
@@ -239,28 +272,28 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
         )
         AppThemeId.POP_DUOTONE -> {
             val accentColor = when (prefs.duotoneSwatch) {
-                DuotoneSwatch.ROSE -> Color(0xFFC96A76)
-                DuotoneSwatch.CYAN -> Color(0xFF2B9AA8)
-                DuotoneSwatch.OCHRE -> Color(0xFFB8861B)
-                DuotoneSwatch.SLATE -> Color(0xFF475569)
+                DuotoneSwatch.ROSE -> Color(0xFFA84251)
+                DuotoneSwatch.CYAN -> Color(0xFF1B727E)
+                DuotoneSwatch.OCHRE -> Color(0xFF8B6208)
+                DuotoneSwatch.SLATE -> Color(0xFF3D4B5E)
             }
             ChessMePalette(
                 themeId = AppThemeId.POP_DUOTONE,
                 isDark = false,
                 pageBackground = Color(0xFFFAFAFA),
                 cardSurface = Color(0xFFFFFFFF),
-                raisedSurface = Color(0xFFF3F4F6),
+                raisedSurface = Color(0xFFF2F2F2),
                 hairline = Color(0xFF171717).copy(alpha = 0.10f),
                 primaryText = Color(0xFF171717),
                 secondaryText = Color(0xFF525252),
-                mutedText = Color(0xFF737373),
+                mutedText = Color(0xFF666666),
                 accent = accentColor,
                 onAccent = Color(0xFFFFFFFF),
-                accentSoft = accentColor.copy(alpha = 0.12f),
+                accentSoft = accentColor.copy(alpha = 0.10f),
                 primaryButtonBg = Color(0xFF171717),
                 primaryButtonFg = Color(0xFFFFFFFF),
-                positive = Color(0xFF16A34A),
-                negative = Color(0xFFDC2626),
+                positive = Color(0xFF15803D),
+                negative = Color(0xFFB91C1C),
                 board = boardColors
             )
         }
@@ -273,14 +306,14 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
             hairline = Color(0xFFEEF0F5).copy(alpha = 0.09f),
             primaryText = Color(0xFFEEF0F5),
             secondaryText = Color(0xFFA3A9B8),
-            mutedText = Color(0xFF7A8296),
+            mutedText = Color(0xFF8790A6),
             accent = Color(0xFF6B9CE8),
             onAccent = Color(0xFF0E131B),
             accentSoft = Color(0xFF1B2B45),
             primaryButtonBg = Color(0xFFEEF0F5),
             primaryButtonFg = Color(0xFF0E131B),
             positive = Color(0xFF4CC38A),
-            negative = Color(0xFFE5484D),
+            negative = Color(0xFFEB5A5F),
             board = boardColors
         )
     }
@@ -332,34 +365,36 @@ object ChessMeTypography {
         fontFamily = InstrumentSansFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 17.sp
+        lineHeight = 17.sp,
+        fontFeatureSettings = "tnum"
     )
     val labelMedium = TextStyle(
         fontFamily = InstrumentSansFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
-        lineHeight = 18.sp
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum"
     )
     val monoMedium = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        fontFeatureSettings = "tnum"
+        fontFeatureSettings = "tnum, zero"
     )
     val monoSmall = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 15.sp,
-        fontFeatureSettings = "tnum"
+        fontFeatureSettings = "tnum, zero"
     )
     val clockLarge = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 20.sp,
         lineHeight = 24.sp,
-        fontFeatureSettings = "tnum"
+        fontFeatureSettings = "tnum, zero"
     )
 }
 
