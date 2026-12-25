@@ -367,7 +367,8 @@ fun GameReviewScreen(
     feedback: BoardFeedbackController,
     tts: OfflineCoachTts,
     preferences: AppPreferences,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenLesson: (String) -> Unit = {}
 ) {
     val palette = LocalChessMePalette.current
     val scope = rememberCoroutineScope()
@@ -853,6 +854,74 @@ fun GameReviewScreen(
                     }
                     PlaybackBtn(Icons.Outlined.FastForward, "End", Modifier.weight(1f)) {
                         autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = moves.size
+                    }
+                }
+            }
+        }
+
+        // Game-Review -> GM Academy Prescription Loop
+        val prescribedLessons = remember(report) {
+            val rep = report ?: return@remember emptyList<Pair<String, String>>()
+            val badMoves = rep.moves.filter { it.classification.isMistakeOrWorse }
+            if (badMoves.isEmpty()) return@remember emptyList<Pair<String, String>>()
+            val recs = LinkedHashMap<String, String>()
+            for (m in badMoves) {
+                val motifsUpper = m.motifs.joinToString(" ") { it.name.uppercase() }
+                val expLower = m.explanation.lowercase()
+                when {
+                    "FORK" in motifsUpper || "fork" in expLower ->
+                        recs.putIfAbsent("t1_05", "The Fork: Geometry of Double Attacks")
+                    "PIN" in motifsUpper || "SKEWER" in motifsUpper || "pin" in expLower ->
+                        recs.putIfAbsent("t1_06", "Pins & Skewers (PP on the PP)")
+                    "BACK_RANK" in motifsUpper || "back rank" in expLower || "checkmate" in expLower ->
+                        recs.putIfAbsent("t1_08", "Back-Rank Weakness & Creating Luft")
+                    "HANGING" in motifsUpper || "undefended" in expLower || "free" in expLower ->
+                        recs.putIfAbsent("t1_01", "The Blunder-Check Routine & Curing Hope Chess")
+                    m.ply <= 14 ->
+                        recs.putIfAbsent("t1_02", "The Three Golden Opening Laws & Tempo")
+                    m.ply >= 46 ->
+                        recs.putIfAbsent("t2_09", "King Activity, Opposition & Key Squares")
+                    else ->
+                        recs.putIfAbsent("t2_01", "The CCT Calculation Method")
+                }
+                if (recs.size >= 3) break
+            }
+            recs.entries.map { it.key to it.value }
+        }
+        if (prescribedLessons.isNotEmpty()) {
+            HairlineCard(
+                modifier = Modifier.padding(bottom = 16.dp),
+                accentBorder = palette.accent.copy(alpha = 0.4f)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Recommended GM Academy study", style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                    Text(
+                        "Based on the mistakes detected in this game, study these targeted Masterclasses:",
+                        style = ChessMeTypography.bodySmall,
+                        color = palette.secondaryText
+                    )
+                    prescribedLessons.forEach { (lessonId, title) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ChessMeRadii.control)
+                                .background(palette.raisedSurface)
+                                .border(1.dp, palette.hairline, ChessMeRadii.control)
+                                .clickable(role = Role.Button) { onOpenLesson(lessonId) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = title,
+                                style = ChessMeTypography.labelMedium,
+                                color = palette.primaryText,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text("Study →", style = ChessMeTypography.monoSmall, color = palette.accent, maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

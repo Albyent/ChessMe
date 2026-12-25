@@ -1,0 +1,607 @@
+"""
+Tier 5 — Practical & Theoretical Endgame Mastery (1800–2200+ Elo)
+10 deep 5-Stage Grandmaster Masterclasses (t5_01 .. t5_10) grounded in Dvoretsky & Silman.
+"""
+from academy_v2.common import dr, fr, make_lesson, wif
+
+PILLAR = "Tier 5 · Endgame Mastery"
+BAND = "1800–2200+"
+
+LESSONS = [
+    make_lesson(
+        id="t5_01", tier=5, pillar=PILLAR, order_index=1,
+        title="Advanced Pawn Endings: Triangulation & Corresponding Squares",
+        subtitle="Lose a tempo cleanly to put your opponent in decisive Zugzwang",
+        keycap_move="Kd4!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["pawnEndgame", "zugzwang"],
+        drill_rating_range=(1650, 2150),
+        start_fen="3k4/8/3p4/3P4/2K5/8/8/8 w - - 0 1",
+        frames=[
+            fr(None, "", "Triangulation: How to Pass the Turn Back to Your Opponent!",
+               "Suppose you WANT the exact same position on the board — except with your OPPONENT to move so they MUST step aside (Zugzwang)! A King can lose a tempo by walking a 3-square TRIANGLE (Kd4→Kc3→Kd3 or Kc4→Kd4→Kc5) when the enemy King only has 2 safe squares!",
+               [["c4", "d4", "BEST_MOVE"]], [["d6", "WEAK_TARGET"], ["d4", "KEY_SQUARE"]]),
+            fr("c4d4", "Kd4", "1. Kd4 — Stepping Along the Triangle",
+               "Black's King must stay glued to d6 (otherwise Kc5 wins d6 immediately!). Watch how White uses extra elbow room (c4-d4-c3) to arrive back on c4 with BLACK to move!",
+               [["c4", "d4", "BEST_MOVE"]], [["d4", "KEY_SQUARE"]]),
+            fr("d8c7", "Kc7", "1... Kc7 — Black Tries to Mirror White's King",
+               "Black guards c6 and d6. Notice Black only has c7 and d7/d8 — while White has a triangle on c4-d4-d3/c3!",
+               [["d8", "c7", "CANDIDATE"]], [["c7", "STRATEGIC_ZONE"]]),
+            fr("d4c4", "Kc4", "2. Kc4 — Triangulation Forces Zugzwang!",
+               "Once you pass the turn back to the defender in a mutually critical position (corresponding squares), the defender runs out of waiting squares and surrenders entry to c5/e5!",
+               [["d4", "c4", "BEST_MOVE"]], [["c5", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "4k3/8/4P3/4K3/8/8/8/8 w - - 0 1",
+            "bad_move_uci": "e5f5", "bad_move_san": "Kf5?",
+            "bad_refutation_uci": ["e8e7"],
+            "bad_explanation": "Stepping sideways lets Black take direct opposition with ...Ke7, forcing you to work twice as hard instead of seizing d6 immediately!",
+            "good_move_uci": "e5d6", "good_move_san": "Kd6!",
+            "good_explanation": "Kd6! seizes the critical 6th-rank key square immediately, guaranteeing promotion!",
+            "why_question": "What is the exact purpose of Triangulation in a King-and-Pawn endgame?",
+            "why_options": [
+                "To return to the exact same square in 3 moves instead of 2, passing the turn to your opponent to put them in Zugzwang!",
+                "To move your King into the corner to avoid checks.",
+                "To advance three pawns at the same time."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Dvoretsky! Losing one tempo via a triangle flips Zugzwang onto the defender."
+        },
+        drills=[
+            dr("Drill 1: Outflank Into the Key 6th-Rank Square!",
+               "4k3/8/4P3/4K3/8/8/8/8 w - - 0 1",
+               "Seize the winning 6th-rank key square ahead of your pawn right now!",
+               ["e5d6"], {"e5f5": "Stepping sideways lets Black take opposition with ...Ke7! Seize d6 immediately!"},
+               "Kd6! Locks down the promotion path — after ...Kd8 2. e7+ Ke8 3. Ke6, White wins effortlessly.",
+               [["e5", "d6", "BEST_MOVE"]], [["d6", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "4k3/8/3KP3/8/8/8/8/8 b - - 1 1",
+            "goal": "Convert your 6th-rank King domination cleanly into a promoted Queen!",
+            "coach_plan_hint": "Push e7+ when Black steps to d8, then Ke6 and e8=Q!",
+            "bot_elo": 1700, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 3, "target_cp": 600,
+        },
+        triggers=[
+            "When 'whoever moves loses' (Zugzwang) -> Check if your King has a 3-square triangle while the opponent only has 2 squares!",
+            "Keep your pawn tension flexible -> A reserve pawn tempo beats triangulation every time.",
+            "In pawn endgames, ALWAYS verify corresponding squares before committing your King."
+        ],
+    ),
+
+    make_lesson(
+        id="t5_02", tier=5, pillar=PILLAR, order_index=2,
+        title="Pawn Breakthroughs & Outside Passed Pawns",
+        subtitle="Sacrifice two pawns in a 3-vs-3 wall to force an unstoppable Queen!",
+        keycap_move="b6!", estimated_minutes=15, xp_reward=80, elo_band=BAND,
+        motif_tags=["pawnEndgame", "advancedPawn", "sacrifice"],
+        drill_rating_range=(1600, 2100),
+        start_fen="8/ppp5/8/PPP5/8/6k1/8/6K1 w - - 0 1",
+        frames=[
+            fr(None, "", "The Famous 3-vs-3 Pawn Breakthrough Every GM Knows Cold!",
+               "Look at a5-b5-c5 facing a7-b7-c7 with both Kings far away! Beginners think 3 pawns vs 3 pawns is completely blocked and drawn — WRONG! Watch how sacrificing TWO pawns rips one unstoppable Queen straight through the wall!",
+               [["b5", "b6", "BEST_MOVE"]], [["b6", "KEY_SQUARE"], ["a7", "WEAK_TARGET"], ["c7", "WEAK_TARGET"]]),
+            fr("b5b6", "b6!", "1. b6! — The Center Sacrifice That Cracks the Entire Wall",
+               "Black MUST capture on b6 (otherwise bxa7 or bxc7 queens immediately!). Whether Black takes axb6 or cxb6, White sacrifices the OPPOSITE wing pawn next!",
+               [["b5", "b6", "BEST_MOVE"]], [["b6", "KEY_SQUARE"]],
+               [wif("What if Black takes 1... axb6?", False, ["a7b6", "c5c6", "b7c6", "a5a6"],
+                    "1... axb6 2. c6! bxc6 3. a6! — White's a-pawn sprints untouched to a8=Q!",
+                    [["c5", "c6", "BEST_MOVE"], ["a5", "a6", "BEST_MOVE"]], [["a8", "KEY_SQUARE"]])]),
+            fr("c7b6", "cxb6", "1... cxb6 — Now Sacrifice the OPPOSITE Wing Pawn (2. a6!)!",
+               "Since Black's c-pawn captured onto b6, White plays 2. a6! attacking b7! If 2... bxa6, the c-pawn runs straight to c8=Q! If Black ignores a6, axb7 queens!",
+               [["a5", "a6", "BEST_MOVE"]], [["a6", "KEY_SQUARE"], ["c8", "KEY_SQUARE"]]),
+            fr("a5a6", "a6!", "2. a6! — Unstoppable Promotion!",
+               "Memorize this 3-vs-3 breakthrough (`1. b6! cxb6 2. a6! bxa6 3. c6!` or `1... axb6 2. c6! bxc6 3. a6!`) — it steals full points out of dead-looking pawn endings!",
+               [["a5", "a6", "BEST_MOVE"], ["c5", "c8", "THREAT"]], [["c8", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "8/ppp5/8/PPP5/8/6k1/8/6K1 w - - 0 1",
+            "bad_move_uci": "a5a6", "bad_move_san": "a6?",
+            "bad_refutation_uci": ["b7a6"],
+            "bad_explanation": "Pushing a6 FIRST fails to 1... bxa6 (or 1... b6!), allowing Black's King or pawns to stop the breakthrough completely! ALWAYS lead with the CENTER pawn (b6!)!",
+            "good_move_uci": "b5b6", "good_move_san": "b6!",
+            "good_explanation": "1. b6! forces Black to commit either a7 or c7 — then White immediately sacrifices the opposite wing pawn to queen!",
+            "why_question": "In the classic 3-vs-3 pawn breakthrough (a5-b5-c5 vs a7-b7-c7), which pawn MUST push first?",
+            "why_options": [
+                "The MIDDLE pawn (b6!) — forcing Black to recapture with either wing pawn, after which you sacrifice the opposite wing pawn!",
+                "The edge pawn (a6) first.",
+                "Never push pawns; march your King across the board first."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Exact! Middle pawn FIRST (b6!), opposite wing SECOND, remaining pawn QUEENS!"
+        },
+        drills=[
+            dr("Drill 1: Execute the 3-vs-3 Pawn Breakthrough!",
+               "8/ppp5/8/PPP5/8/6k1/8/6K1 w - - 0 1",
+               "Break straight through Black's 3-pawn wall! Start with b6!, then sacrifice the opposite wing pawn to queen!",
+               ["b5b6", "c7b6", "a5a6", "b7a6", "c5c6"],
+               {"a5a6": "Pushing a6 first lets Black block with ...b6! Always launch the MIDDLE pawn (b6!) first!"},
+               "1. b6! cxb6 2. a6! bxa6 3. c6! — the c-pawn races to c8=Q untouched!",
+               [["b5", "b6", "BEST_MOVE"], ["a5", "a6", "BEST_MOVE"]], [["c8", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "8/8/p1P5/8/8/6k1/8/6K1 w - - 0 4",
+            "goal": "Finish the breakthrough race — push c7-c8=Q and convert the Queen endgame!",
+            "coach_plan_hint": "Push c7-c8=Q immediately without letting Black's King interfere!",
+            "bot_elo": 1650, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 3, "target_cp": 600,
+        },
+        triggers=[
+            "When 3 advanced pawns on the 5th rank face 3 unmoved pawns on the 7th -> Push the MIDDLE pawn (b6!) -> Instant breakthrough!",
+            "Create an OUTSIDE passed pawn whenever possible -> It lures the enemy King away so your King feasts on the other wing!",
+            "Even a 2-vs-1 majority on a far wing wins pawn endings by creating an outside decoy passer."
+        ],
+    ),
+
+    make_lesson(
+        id="t5_03", tier=5, pillar=PILLAR, order_index=3,
+        title="Rook Endgames I: The Lucena Winning Bridge",
+        subtitle="Build the 4th-rank Rook shelter with exact move order to win 100% of Lucenas",
+        keycap_move="Rc4!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["rookEndgame", "endgame"],
+        drill_rating_range=(1650, 2150),
+        start_fen="1K1k4/1P6/8/8/8/8/2R5/1r6 w - - 0 1",
+        frames=[
+            fr(None, "", "The Single Most Essential Winning Endgame in All of Chess: Lucena!",
+               "White's pawn reached the 7th rank (b7) with White's King in front (b8) and Black's King cut off by one file (d8). Only one problem: how does White's King get OUT of b8 so b7 can queen without endless checks from Black's b1 Rook? Answer: BUILD THE BRIDGE on the 4th rank (`1. Rc4!` or `1. Rd2+` then `Rd4`)!",
+               [["c2", "c4", "BEST_MOVE"]], [["c4", "KEY_SQUARE"], ["b8", "STRATEGIC_ZONE"]]),
+            fr("c2c4", "Rc4!", "1. Rc4! — Lifting the Rook to the 4th Rank (The Bridge!)",
+               "Why the 4th rank specifically (not the 5th or 3rd)? Because once White's King steps out (`Ka7-a6-b5`) and Black checks from behind (`...Ra1+`), White's Rook on c4 steps directly onto b4 (`Rb4!`) shielding the King AND forcing a Rook trade or promotion!",
+               [["c2", "c4", "BEST_MOVE"]], [["c4", "KEY_SQUARE"], ["b4", "KEY_SQUARE"]],
+               [wif("What if White steps out too early (1. Ka7??)?", True, ["b8a7", "b1a1", "a7b6", "a1b1"],
+                    "Without the 4th-rank bridge, Black checks from behind forever (...Ra1+, ...Rb1+) and White can NEVER shelter the King!",
+                    [["b1", "a1", "MISTAKE"]], [["a7", "WEAK_TARGET"]])]),
+            fr("b1b2", "Rb2", "1... Rb2 — Black Waits on the b-File",
+               "Black cannot stop our plan! Now White steps the King out (`2. Ka7` or `2. Rc8+ Kd7`), walks down to the 5th rank against vertical checks, and blocks with `Rb4!`!",
+               [["b8", "a7", "BEST_MOVE"]], [["a7", "KEY_SQUARE"]]),
+            fr("b8a7", "Ka7", "2. Ka7! — Ready to March Down and Close the Bridge!",
+               "After `2... Ra2+ 3. Kb6 Rb2+ 4. Kc6` (or `Ka6 Ra2+ Kb5 Rb2+ Rb4!`), White's 4th-rank Rook slides to b4 blocking checks permanently and `b8=Q` wins on the spot!",
+               [["b8", "a7", "BEST_MOVE"], ["c4", "b4", "CANDIDATE"]], [["b4", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "1K1k4/1P6/8/8/8/8/2R5/1r6 w - - 0 1",
+            "bad_move_uci": "b8a7", "bad_move_san": "Ka7?",
+            "bad_refutation_uci": ["b1a1", "a7b6", "a1b1"],
+            "bad_explanation": "Stepping out with Ka7 BEFORE building the 4th-rank bridge invites endless rear checks (...Ra1+, ...Rb1+) with zero shelter!",
+            "good_move_uci": "c2c4", "good_move_san": "Rc4!",
+            "good_explanation": "1. Rc4! prepares the 4th-rank bridge so after Ka7-b6-c5/b5 your Rook steps onto b4 blocking checks forever!",
+            "why_question": "In the Lucena position, WHY do you lift your Rook specifically to the 4th rank (5th rank for Black)?",
+            "why_options": [
+                "So once your King walks out against vertical checks, your Rook can step onto the pawn's file on the 4th rank to shield your King and allow promotion!",
+                "To trade Rooks immediately on the 1st rank.",
+                "Because Rooks cannot move past the 4th rank."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Exact! Lift to the 4th rank → walk King out → shield with the Bridge → promote and win!"
+        },
+        drills=[
+            dr("Drill 1: Build the Lucena 4th-Rank Bridge!",
+               "1K1k4/1P6/8/8/8/8/2R5/1r6 w - - 0 1",
+               "Black's King is already cut off on d8! Lift your Rook to the exact Bridge rank before moving your King.",
+               ["c2c4"], {"b8a7": "Build the 4th-rank bridge with Rc4! FIRST before stepping out with your King!"},
+               "Rc4! Sets up the Lucena bridge — next Ka7-b6-b5 and Rb4! forces promotion!",
+               [["c2", "c4", "BEST_MOVE"]], [["c4", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "1K1k4/1P6/8/8/2R5/8/8/1r6 b - - 1 1",
+            "goal": "Complete the Lucena maneuver (Ka7-b6-b5 + Rb4 shield) and promote your b-pawn!",
+            "coach_plan_hint": "Step out with Ka7, walk toward your 4th-rank Rook on c4, and interpose Rb4! against rear checks!",
+            "bot_elo": 1750, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 500,
+        },
+        triggers=[
+            "In Lucena (pawn on 7th, King in front, enemy King cut off) -> Lift your Rook to the 4TH RANK first (Rc4!) -> Build the Bridge!",
+            "After building the bridge -> Walk your King out toward your Rook -> Interpose on the 4th rank to block rear checks!",
+            "If the enemy King is NOT cut off yet -> Give one Rook check (Rd2+) to shoulder the enemy King away first!"
+        ],
+    ),
+
+    make_lesson(
+        id="t5_04", tier=5, pillar=PILLAR, order_index=4,
+        title="Rook Endgames II: The Philidor Defensive Shield",
+        subtitle="Hold Rook endgames a pawn down effortlessly: 3rd-rank wall → rear checks",
+        keycap_move="Re1+!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["rookEndgame", "defensiveMove"],
+        drill_rating_range=(1650, 2150),
+        start_fen="4k3/8/8/4PK2/8/7r/8/3R4 b - - 0 1",
+        frames=[
+            fr(None, "", "The #1 Defensive Technique in Chess: The Philidor Position!",
+               "You are a full pawn down in a Rook endgame — DO NOT PANIC! Francois-Andre Philidor proved in 1777 that this is a 100% effortless DRAW in two simple steps: Step 1: Keep your Rook on your 3rd rank (6th rank for Black: `...Rh6!`) so White's King can NEVER cross! Step 2: The instant White pushes `e6`, drop to the 1st rank (`...Rh1!`) and check from behind forever!",
+               [["h3", "h6", "BEST_MOVE"]], [["h6", "KEY_SQUARE"], ["e6", "STRATEGIC_ZONE"]]),
+            fr("h3h6", "Rh6!", "1... Rh6! — Building the Impenetrable 6th-Rank Fence",
+               "Now White's King on f5 is LOCKED OUT of the 6th rank! White can NEVER reach Lucena without pushing the e-pawn to e6 first — and the moment e6 is pushed, White loses their King's shelter!",
+               [["h3", "h6", "BEST_MOVE"]], [["h6", "KEY_SQUARE"]]),
+            fr("e5e6", "e6", "2. e6 — Trigger Pulled! Time for Step 2: Drop to the 1st Rank!",
+               "Aha! White pushed e6, which STEALS the e6 square from White's own King! Immediately drop your Rook ALL the way behind White's King (`2... Rh1!` or `2... Rh2!`) and prepare endless vertical checks from behind!",
+               [["h6", "h1", "BEST_MOVE"]], [["h1", "KEY_SQUARE"], ["f5", "WEAK_TARGET"]]),
+            fr("h6h1", "Rh1!", "2... Rh1! — Perpetual Rear Checks = Guaranteed Draw!",
+               "White's King has ZERO shelter from vertical checks (`...Rf1+`, `...Re1+`)! If White retreats toward your Rook, Black attacks e6; if White hides near e6, Black checks forever! Learn Lucena + Philidor and you will beat 90% of club players in Rook endings.",
+               [["h6", "h1", "BEST_MOVE"]], [["h1", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "4k3/8/4P3/4K3/8/8/8/3R3r b - - 0 1",
+            "bad_move_uci": "h1h5", "bad_move_san": "Rh5+?",
+            "bad_refutation_uci": ["e5f6"],
+            "bad_explanation": "Side checks (...Rh5+?) fail once the pawn reaches the 6th rank — White's King marches straight to f6 and sets up a winning Lucena!",
+            "good_move_uci": "h1e1", "good_move_san": "Re1+!",
+            "good_explanation": "Re1+! checks from BEHIND along the open file — White's King has zero shelter and cannot avoid perpetual checks!",
+            "why_question": "In the Philidor Defense, WHEN do you drop your Rook from the 6th/3rd rank down to the back rank to check from behind?",
+            "why_options": [
+                "The EXACT move the opponent pushes their pawn onto the 6th/3rd rank (taking away their own King's shelter)!",
+                "On move 1 before the pawn ever advances.",
+                "Never — keep your Rook on the 6th rank forever even after the pawn passes it."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Flawless Philidor! Hold the 3rd/6th rank until the pawn advances, then IMMEDIATELY drop behind for perpetual rear checks!"
+        },
+        drills=[
+            dr("Drill 1: Switch to Rear Checks in the Philidor!",
+               "4k3/8/4P3/4K3/8/8/8/3R3r b - - 0 1",
+               "White's pawn just reached e6! Deliver the rear check from the 1st rank to force the Philidor draw!",
+               ["h1e1"], {"h1h5": "Side checks fail after e6 — check from BEHIND with Re1+!"},
+               "Re1+! Forces White's King away from the pawn or into perpetual rear checks.",
+               [["h1", "e1", "BEST_MOVE"]], [["e1", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "4k3/8/4P3/4K3/8/8/8/3R3r b - - 0 1",
+            "goal": "Hold the Philidor draw as Black — deliver rear checks on the 1st rank for 5 moves without losing!",
+            "coach_plan_hint": "Keep checking from behind on the 1st rank (Re1+, Rf1+) whenever White's King steps near e6!",
+            "bot_elo": 1750, "objective_type": "HOLD_DRAW", "min_user_moves": 5, "target_cp": -120,
+        },
+        triggers=[
+            "Down a pawn in a Rook ending -> Park your King in front of the pawn and your Rook on YOUR 3rd rank (6th rank for Black)!",
+            "The instant the enemy pawn steps onto that rank -> Drop your Rook all the way to the 1st/8th rank for REAR CHECKS!",
+            "Never give lazy side checks once the pawn reaches the 6th rank -> Rear checks are 100% unstoppable."
+        ],
+    ),
+
+    make_lesson(
+        id="t5_05", tier=5, pillar=PILLAR, order_index=5,
+        title="Rook Endgames III: Vancura Defense & Rook-Pawn Saves",
+        subtitle="Hold rook-pawn endings from the SIDE when the enemy King cuts you off",
+        keycap_move="Rf6!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["rookEndgame", "defensiveMove"],
+        drill_rating_range=(1750, 2200),
+        start_fen="R7/P4k2/8/8/8/5K2/8/1r6 b - - 0 1",
+        frames=[
+            fr(None, "", "Saving the Tough Rook-Pawn Endgame: The Vancura Defense!",
+               "White's a-pawn reached a7 with White's Rook stuck in front on a8! Black's Rook on b1 cannot check from behind AND Black's King on f7 is cut off. How does Black draw? Josef Vancura's genius idea: attack the a-pawn FROM THE SIDE along the 6th rank (`...Rb6` → `...Ra6!`) while keeping Black's King safely on g7/f7!",
+               [["b1", "b6", "BEST_MOVE"]], [["a7", "WEAK_TARGET"], ["f6", "KEY_SQUARE"]]),
+            fr("b1b6", "Rb6", "1... Rb6 — Heading to a6 or Attacking Sideways Along the 6th Rank!",
+               "When White's a-pawn is on a6 (with White's Rook behind it), Black puts the Rook on f6/g6 attacking a6 from the SIDE! Here with White's Rook trapped on a8, keeping the Black Rook active on the 6th/a-file stops White's King from ever escaping checks!",
+               [["b1", "b6", "BEST_MOVE"]], [["b6", "KEY_SQUARE"]]),
+            fr("f3e4", "Ke4", "2. Ke4 — White Marches the King Toward b7",
+               "White wants to walk the King over to shelter on b7 and free the a8 Rook. Black stays active on the 6th rank (`...Rb5` / `...Re6+`) or stays behind the pawn on `...Ra1`? Here `...Ra6`? No, a8 Rook guards a6! Wait: `...Rb4+` checks sideways!",
+               [["b6", "b4", "BEST_MOVE"]], [["e4", "WEAK_TARGET"]]),
+            fr("b6b4", "Rb4+", "2... Rb4+! — Long-Distance Side Checks Keep White's King Out!",
+               "Remember the magic distance rule of Rook endings: Rooks need AT LEAST 3 FILES of checking distance from the enemy King! From the long side, White's King can NEVER hide from checks AND can never free the trapped a8 Rook!",
+               [["b6", "b4", "BEST_MOVE"]], [["b4", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "R7/P4k2/8/8/8/5K2/8/1r6 b - - 0 1",
+            "bad_move_uci": "f7e7", "bad_move_san": "Ke7?",
+            "bad_refutation_uci": ["a8h8"],
+            "bad_explanation": "Stepping the King onto the 7th rank allows 2. Rh8! threatening a8=Q while Black's Rook can't stop it without getting skewered!",
+            "good_move_uci": "b1b6", "good_move_san": "Rb6!",
+            "good_explanation": "Rb6! keeps Black's Rook maximally active with checking distance while keeping Black's King safe off the back ranks!",
+            "why_question": "In Vancura and Rook-Pawn defenses, why is White's Rook sitting IN FRONT of the a7 pawn (on a8) actually a huge defensive gift for Black?",
+            "why_options": [
+                "Because the a8 Rook is paralyzed in front of its own pawn — it cannot move without allowing ...Rxa7 unless White's King walks all the way over!",
+                "Because White's Rook is about to promote.",
+                "Because pawns on the a-file are worth 3 points."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Dvoretsky! A Rook stuck in front of an a7 pawn is paralyzed — stay active at long range and hold the draw!"
+        },
+        drills=[
+            dr("Drill 1: Stay Active on the 6th Rank!",
+               "R7/P4k2/8/8/8/5K2/8/1r6 b - - 0 1",
+               "Don't blunder your King onto e7 (which walks into Rh8!). Activate your Rook cleanly along the 6th rank.",
+               ["b1b6"], {"f7e7": "Ke7 allows Rh8! Activate your Rook on the 6th rank with ...Rb6!"},
+               "Rb6! Keeps Black's King safe and prepares active side checks to hold the draw.",
+               [["b1", "b6", "BEST_MOVE"]], [["b6", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "R7/P4k2/8/8/8/5K2/8/1r6 b - - 0 1",
+            "goal": "Hold the Rook-pawn draw as Black: activate Rb6 and keep checking White's King from long distance for 5 moves!",
+            "coach_plan_hint": "Play ...Rb6, keep your King off the e7/d7 tactical files, and check White's King from long distance!",
+            "bot_elo": 1800, "objective_type": "HOLD_DRAW", "min_user_moves": 5, "target_cp": -150,
+        },
+        triggers=[
+            "Against a Rook pawn (a- or h-file) -> Never let your King get cut off passively on the back rank -> Use long-distance side checks!",
+            "Rook checking distance rule -> Keep at least 3 files between your Rook and the enemy King so they can't attack your Rook.",
+            "In Vancura (pawn on a6, enemy Rook behind) -> Put your Rook on f6 attacking a6 from the side -> Ironclad fortress!"
+        ],
+    ),
+
+    make_lesson(
+        id="t5_06", tier=5, pillar=PILLAR, order_index=6,
+        title="Rook Endgames IV: Tarrasch's Rule & Active Rooks",
+        subtitle="Rooks ALWAYS belong BEHIND passed pawns — both yours and your opponent's!",
+        keycap_move="Ra1!", estimated_minutes=15, xp_reward=75, elo_band=BAND,
+        motif_tags=["rookEndgame", "advancedPawn"],
+        drill_rating_range=(1600, 2100),
+        start_fen="6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+        frames=[
+            fr(None, "", "Siegbert Tarrasch's Unbreakable Rule: Put Rooks BEHIND Passed Pawns!",
+               "Look at Black's passed a4 pawn heading to a1. White has two choices: block it from the side/front, OR swing behind it with 1. Ra1! Why does a Rook BEHIND a passed pawn dominate? Because as the pawn advances, a Rook IN FRONT gets MORE cramped every move — while a Rook BEHIND gets MORE active every move!",
+               [["h1", "a1", "BEST_MOVE"]], [["a1", "KEY_SQUARE"], ["a4", "WEAK_TARGET"]]),
+            fr("h1a1", "Ra1!", "1. Ra1! — Behind the Enemy Passer = Instant Paralysis",
+               "Black's a4 pawn is immediately under fire AND cannot advance without getting snapped off! Even if Black's Rook had to defend a4 from a8, White's Rook still controls the whole file!",
+               [["h1", "a1", "BEST_MOVE"], ["a1", "a4", "THREAT"]], [["a1", "KEY_SQUARE"]]),
+            fr("g8f7", "Kf7", "1... Kf7 — Black Runs Out of Ways to Save the Passer",
+               "With White's Rook behind the pawn and White's King stepping to a3, Black's passed pawn drops cleanly on the very next turn!",
+               [["b2", "a3", "BEST_MOVE"]], [["a4", "WEAK_TARGET"]]),
+            fr("b2a3", "Ka3", "2. Ka3 — King + Rook Behind the Pawn Collects Material Easily!",
+               "Tarrasch's Rule works for YOUR passed pawns too: put your Rook BEHIND your own passed pawn so every step forward increases your Rook's scope!",
+               [["b2", "a3", "BEST_MOVE"]], [["a3", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+            "bad_move_uci": "h1h4", "bad_move_san": "Rh4",
+            "bad_refutation_uci": ["a4a3"],
+            "bad_explanation": "Attacking from the side with Rh4 lets Black push ...a3+ with check, gaining space and annoying your King!",
+            "good_move_uci": "h1a1", "good_move_san": "Ra1!",
+            "good_explanation": "Ra1! obeys Tarrasch's Rule — getting directly behind the passed pawn stops ...a3+ and wins the pawn cleanly!",
+            "why_question": "Why does Tarrasch's Rule say Rooks belong BEHIND passed pawns rather than in front of them?",
+            "why_options": [
+                "Because as the pawn advances, a Rook in front gets increasingly cramped while a Rook behind gains MORE open squares every move!",
+                "Because Rooks cannot capture pawns from the front.",
+                "Because moving to the 1st rank is mandatory in endgames."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Tarrasch! Always get behind passed pawns — even if it costs a pawn to get active!"
+        },
+        drills=[
+            dr("Drill 1: Apply Tarrasch's Rule Immediately!",
+               "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+               "Stop Black's passed a4 pawn cold by placing your Rook on its ideal Tarrasch square!",
+               ["h1a1"], {"h1h4": "Rh4 allows ...a3+! Get behind the passed pawn with Ra1!"},
+               "Ra1! Pure Tarrasch — Black's passed pawn is frozen and doomed.",
+               [["h1", "a1", "BEST_MOVE"]], [["a1", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "6k1/8/8/8/p7/8/1K6/R7 b - - 1 40",
+            "goal": "Collect Black's a4 pawn cleanly with Ka3/Rxa4 and convert the Rook endgame!",
+            "coach_plan_hint": "Bring Ka3 and Rxa4 while keeping your Rook active!",
+            "bot_elo": 1650, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 3, "target_cp": 400,
+        },
+        triggers=[
+            "Whenever a passed pawn appears in a Rook ending -> Swing your Rook BEHIND it immediately (Tarrasch's Rule)!",
+            "In Rook endings, ACTIVITY beats a pawn -> Happily sacrifice a passive pawn if it puts your Rook behind their pawns!",
+            "Never turn your Rook into a passive guard dog in front of a pawn unless forced."
+        ],
+    ),
+
+    make_lesson(
+        id="t5_07", tier=5, pillar=PILLAR, order_index=7,
+        title="Opposite-Colored Bishop Endgames",
+        subtitle="Draw 2 pawns down with color blockades — and win with TWO split passers",
+        keycap_move="Bd6!", estimated_minutes=15, xp_reward=80, elo_band=BAND,
+        motif_tags=["bishopEndgame", "endgame"],
+        drill_rating_range=(1650, 2150),
+        start_fen="4k3/8/4b3/3PP3/8/3B4/8/4K3 b - - 0 1",
+        frames=[
+            fr(None, "", "Why Opposite-Colored Bishops Are Famous Draw Machines — AND How to Win Them!",
+               "White has a LIGHT-squared Bishop (d3) and TWO extra connected pawns (d5, e5)! Black has a DARK-squared Bishop (e6). Watch the miracle: because White's Bishop can NEVER attack dark squares, Black's King + Bishop build a 100% unbreakable dark-square blockade (`...Kd7` + Bishop on `d7/c8/g8`)!",
+               [["e6", "d7", "BEST_MOVE"]], [["d6", "KEY_SQUARE"], ["e7", "KEY_SQUARE"]]),
+            fr("e6d7", "Bd7!", "1... Bd7! — Never Let Both Pawns Advance Together!",
+               "Black steps back onto the dark-square diagonal watching e6 and c6 while Black's King sits on e7/d7! White's light-squared Bishop can NEVER chase Black's Bishop off the dark squares!",
+               [["e6", "d7", "BEST_MOVE"]], [["d7", "KEY_SQUARE"]]),
+            fr("e1d2", "Kd2", "2. Kd2 — What If White Had TWO SPLIT Passed Pawns Instead?",
+               "Now flip the lesson so you know how to WIN opposite-colored bishop endings: TWO CONNECTED pawns are easy to blockade on one color, while TWO SPLIT PASSED PAWNS (at least 2 files apart, like b5 and f5!) tear the defender's lone Bishop in half!",
+               [["e8", "e7", "BEST_MOVE"]], [["e7", "KEY_SQUARE"]]),
+            fr("e8e7", "Ke7", "2... Ke7 — Ironclad Dark-Square Fortress!",
+               "Look at Black's setup: King on e7, Bishop guarding d6/e6 on dark squares — White's two extra pawns CANNOT cross the 6th rank! Opposite-colored bishops in the MIDDLEGAME favor the attacker (extra attacking piece!), while in the ENDGAME they heavily favor the defender!",
+               [["e8", "e7", "BEST_MOVE"]], [["d6", "KEY_SQUARE"], ["e6", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "4k3/8/4b3/3PP3/4K3/3B4/8/8 b - - 0 1",
+            "bad_move_uci": "e6d5", "bad_move_san": "Bxd5+??",
+            "bad_refutation_uci": ["e4d5"],
+            "bad_explanation": "Capturing on d5 blunders your entire Bishop to Kxd5! With opposite-colored bishops, NEVER give up your Bishop — keep it alive on the dark-square blockade!",
+            "good_move_uci": "e6d7", "good_move_san": "Bd7!",
+            "good_explanation": "Keeping the Bishop on the dark squares watching d6/e6 establishes the unbreakable blockade!",
+            "why_question": "How do you WIN an opposite-colored bishop endgame when you are ahead in pawns?",
+            "why_options": [
+                "Create TWO SPLIT PASSED PAWNS far apart (at least 2 files between them) so the opponent's lone Bishop cannot blockade both wings!",
+                "Keep both extra pawns side-by-side on the same color as the enemy Bishop.",
+                "Trade off your remaining pawns."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure endgame mastery! Connected pawns get blockaded on one color; split passed pawns stretch the enemy Bishop to snapping!"
+        },
+        drills=[
+            dr("Drill 1: Build the Dark-Square Blockade!",
+               "4k3/8/4b3/3PP3/4K3/3B4/8/8 b - - 0 1",
+               "White's d5 pawn is protected by the King — retreat your Bishop to keep control of the dark squares and blockade!",
+               ["e6d7"], {"e6d5": "Bxd5+?? drops your Bishop to Kxd5! Retreat safely to d7 to hold the dark-square fortress!"},
+               "Bd7! Sets up the classic opposite-colored bishop dark-square blockade!",
+               [["e6", "d7", "BEST_MOVE"]], [["d7", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "4k3/3b4/8/3PP3/4K3/3B4/8/8 b - - 1 2",
+            "goal": "Hold the opposite-colored bishop fortress as Black (`...Ke7`, keep dark squares sealed) for 5 moves!",
+            "coach_plan_hint": "Park your King on e7/d7 and slide your Bishop along the c8-h3/a4-d7 dark diagonals so White's pawns can never advance together!",
+            "bot_elo": 1750, "objective_type": "HOLD_DRAW", "min_user_moves": 5, "target_cp": -180,
+        },
+        triggers=[
+            "Defending an opposite-colored bishop ending -> Put your King + Bishop on the OPPOSITE color of their Bishop -> Unbreakable blockade!",
+            "Winning an opposite-colored bishop ending -> Create TWO SPLIT PASSED PAWNS at least 2 files apart!",
+            "In a MIDDLEGAME with opposite-colored bishops -> ATTACK the King! The defending Bishop can't guard your Bishop's color!"
+        ],
+    ),
+
+    make_lesson(
+        id="t5_08", tier=5, pillar=PILLAR, order_index=8,
+        title="Minor Piece Endgames: Bishop vs. Knight & Two Bishops Mate",
+        subtitle="Know when a Bishop crushes a Knight (two wings) vs. when a Knight rules (one wing)",
+        keycap_move="Be4!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["bishopEndgame", "knightEndgame", "endgame"],
+        drill_rating_range=(1650, 2150),
+        start_fen="8/p5pp/1k6/8/1P2B3/6P1/5nKP/8 w - - 0 38",
+        frames=[
+            fr(None, "", "The #1 Rule of Bishop vs. Knight Endgames: Count the Wings!",
+               "Look at the pawns: there are pawns on BOTH the queenside (a7 vs b4) AND the kingside (g7-h7 vs g3-h2)! On a two-wing open board, a long-range Bishop DESTROYS a short-legged Knight because the Bishop covers BOTH sides of the board in a single move!",
+               [["e4", "h7", "THREAT"], ["e4", "a8", "CANDIDATE"]], [["e4", "KEY_SQUARE"], ["a7", "WEAK_TARGET"], ["h7", "WEAK_TARGET"]]),
+            fr("e4h7", "Bxh7", "1. Bxh7 — Long-Range Dominance Across All 64 Squares!",
+               "While Black's Knight needs 4 hops just to get from f2 to the queenside, White's Bishop snatches h7 AND can defend b4 on the very next move! Conversely, when ALL pawns are on ONE wing (or locked in a closed chain), a KNIGHT dominates a Bishop!",
+               [["e4", "h7", "BEST_MOVE"]], [["h7", "KEY_SQUARE"]]),
+            fr("f2g4", "Ng4", "1... Ng4 — The Knight Takes Forever to Cross the Board",
+               "Black's Knight tries to stay active on the kingside, while White's Bishop controls both diagonals effortlessly (`2. Bd3` or `2. h3`)!",
+               [["h2", "h3", "BEST_MOVE"]], [["g4", "WEAK_TARGET"]]),
+            fr("h2h3", "h3", "2. h3 — Restricting the Knight (Domination!)",
+               "Bonus GM trick: place your Bishop 3 squares straight away from an enemy Knight (like Be4 vs Ne7) — it steals EVERY single square the Knight wants to jump to! And remember: with TWO Bishops vs. lone King, drive the King to the corner side-by-side!",
+               [["h2", "h3", "BEST_MOVE"]], [["h3", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "8/p5pp/1k6/4n3/1P2B3/6P1/6KP/8 w - - 0 38",
+            "bad_move_uci": "g2f2", "bad_move_san": "Kf2",
+            "bad_refutation_uci": ["h7h6"],
+            "bad_explanation": "Playing slowly with Kf2 lets Black play ...h6 and save the undefended kingside pawn!",
+            "good_move_uci": "e4h7", "good_move_san": "Bxh7",
+            "good_explanation": "Bxh7 snatches a key pawn while staying on the long diagonal covering BOTH wings!",
+            "why_question": "In a pure Bishop vs. Knight endgame, when does the BISHOP have a huge advantage over the Knight?",
+            "why_options": [
+                "When the position is OPEN with pawns on BOTH wings — the Bishop crosses the entire board in one move while the Knight crawls!",
+                "When all pawns are locked on one wing on the Bishop's color.",
+                "Never — Knights are always better in endgames."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Exact! Two wings + open diagonals = Bishop heaven; one wing + closed center = Knight territory."
+        },
+        drills=[
+            dr("Drill 1: Harvest on Both Wings With Your Long-Range Bishop!",
+               "8/p5pp/1k6/4n3/1P2B3/6P1/6KP/8 w - - 0 38",
+               "Black's Knight can't guard both wings at once! Use your long-range Bishop to snatch the undefended h7 pawn.",
+               ["e4h7"], {"g2f2": "Kf2 lets Black play ...h6 saving the pawn! Grab h7 immediately with Bxh7!"},
+               "Bxh7! One diagonal sweep grabs a pawn while still eyeing the queenside!",
+               [["e4", "h7", "BEST_MOVE"]], [["h7", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "8/p5pB/1k6/4n3/1P6/6P1/6KP/8 b - - 0 38",
+            "goal": "Use your extra pawn + long-range Bishop on both wings to convert the endgame cleanly!",
+            "coach_plan_hint": "Activate your King toward the center and push your passed h-pawn while keeping your Bishop eyeing both wings!",
+            "bot_elo": 1700, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 250,
+        },
+        triggers=[
+            "Pawns on BOTH wings (open board) -> Keep your BISHOP and push pawns on both flanks to overwhelm the slow Knight!",
+            "Pawns on ONE wing (closed board) -> Keep your KNIGHT — it touches both square colors and hops over blockades!",
+            "Bishop domination trick -> Park your Bishop 3 squares straight away from a rim Knight to take away all its jumps!"
+        ],
+    ),
+
+    make_lesson(
+        id="t5_09", tier=5, pillar=PILLAR, order_index=9,
+        title="Queen Endings & Queen vs. 7th-Rank Pawn",
+        subtitle="Master Queen centralization, perpetual check geometry, and the 7th-rank draw trick",
+        keycap_move="Qd4+!", estimated_minutes=16, xp_reward=80, elo_band=BAND,
+        motif_tags=["queenEndgame", "endgame"],
+        drill_rating_range=(1700, 2200),
+        start_fen="8/8/8/8/8/3Q4/2p5/2k1K3 w - - 0 1",
+        frames=[
+            fr(None, "", "Queen vs. 7th-Rank Pawn: Which Pawns Win and Which Pawns DRAW?!",
+               "Memorize this famous GM rule forever: against a lone pawn on the 7th rank (2nd rank for Black), a Queen WINS against center & knight pawns (b, d, e, g files) — BUT against a BISHOP PAWN (c/f) or ROOK PAWN (a/h) when the attacking King is far away, it is a MIRACLE DRAW via stalemate!",
+               [["d3", "d2", "CANDIDATE"]], [["c2", "STRATEGIC_ZONE"], ["c1", "WEAK_TARGET"]]),
+            fr("d3c3", "Qc3", "1. Qc3 — Pinning the c2 Pawn! Watch Black's Miracle Stalemate!",
+               "White pins c2 so Black cannot queen. Against a center pawn (d2/e2), White would force Black's King IN FRONT of the pawn (`...Kd1`) and bring White's King closer step-by-step. Watch why a c2 BISHOP PAWN breaks that rule!",
+               [["d3", "c3", "BEST_MOVE"]], [["c2", "WEAK_TARGET"]]),
+            fr("c1b1", "Kb1", "1... Kb1 — Stepping Into the Corner Threatening c1=Q!",
+               "White checks `2. Qb3+` — and now instead of stepping onto c1, Black calmly plays `2... Ka1!!` leaving the c2 pawn COMPLETELY UNDEFENDED! Why? Because `3. Qxc2` is STALEMATE!",
+               [["c1", "b1", "BEST_MOVE"]], [["a1", "KEY_SQUARE"]]),
+            fr("c3b3", "Qb3+", "2. Qb3+ Ka1!! — The Stalemate Fortress Saves the Draw!",
+               "Remember the exact split: Center/Knight pawns (b, d, e, g) = WIN by forcing the enemy King in front of their pawn (`Ke2-d1` stairs!) and marching your King in; Bishop/Rook pawns (a, c, f, h) = DRAW unless your King is already right next door!",
+               [["c3", "b3", "BEST_MOVE"]], [["a1", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "8/8/8/8/8/3Q4/3p4/3k2K1 w - - 0 1",
+            "bad_move_uci": "g1f2", "bad_move_san": "Kf2??",
+            "bad_refutation_uci": ["d1c1"],
+            "bad_explanation": "Moving your King BEFORE forcing Black's King in front of the d2 pawn lets Black play ...Kc1 and queen on d1!",
+            "good_move_uci": "d3e3", "good_move_san": "Qe3!",
+            "good_explanation": "Pinning/checking to force Black's King onto d1 (`...Kc2 Qe2`) wins a tempo every cycle so your King marches in and mates!",
+            "why_question": "In Queen vs. a 7th-rank pawn (when the Queen's King is far away), WHICH files are a theoretical DRAW because of stalemate?",
+            "why_options": [
+                "Bishop pawns (c and f files) and Rook pawns (a and h files) — the defending King hides in the corner so taking the pawn is Stalemate!",
+                "Center pawns (d and e files).",
+                "All 8 files are always a draw."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Dvoretsky! Bishop & Rook pawns on the 7th draw via corner stalemate; Center & Knight pawns lose!"
+        },
+        drills=[
+            dr("Drill 1: Keep the Queen Centralized & Active!",
+               "8/8/8/8/8/3Q4/3p4/3k2K1 w - - 0 1",
+               "Don't let Black play ...Kc1 and promote! Attack/pin Black's d2 pawn with your Queen right now.",
+               ["d3e3"], {"g1f2": "Kf2 allows ...Kc1 and ...d1=Q! Keep the d2 pawn pinned/checked with Qe3!"},
+               "Qe3! Freezes the d2 pawn and forces Black's King awkwardly onto c2, starting the winning staircase!",
+               [["d3", "e3", "BEST_MOVE"]], [["d2", "WEAK_TARGET"]]),
+        ],
+        sparring={
+            "fen": "8/8/8/8/8/4Q3/3p4/2k3K1 w - - 2 2",
+            "goal": "Force Black's King onto d1 with Queen checks, march your King closer step-by-step, and win the d2 pawn!",
+            "coach_plan_hint": "Give checks (Qc3+, Qd3+) until Black's King steps in front of d2 (Kd1), then advance your King one step each time!",
+            "bot_elo": 1750, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 400,
+        },
+        triggers=[
+            "In Queen vs. 7th-rank pawn -> Center/Knight pawns (b,d,e,g) WIN by forcing enemy King in front of pawn and marching your King in!",
+            "Bishop/Rook pawns (a,c,f,h) on the 7th DRAW via corner stalemate (Ka1!! leaving c2 hanging)!",
+            "In Queen + Pawn endings -> CENTRALIZE your Queen (e4/d5) and push passed pawns aggressively — activity beats extra pawns!"
+        ],
+    ),
+
+    make_lesson(
+        id="t5_10", tier=5, pillar=PILLAR, order_index=10,
+        title="Fortresses & Wrong-Colored Rook Pawn Saves",
+        subtitle="Recognize unbreakable walls and steal half-points from seemingly hopeless positions",
+        keycap_move="Kh8!", estimated_minutes=15, xp_reward=85, elo_band=BAND,
+        motif_tags=["endgame", "bishopEndgame", "defensiveMove"],
+        drill_rating_range=(1700, 2200),
+        start_fen="6k1/8/6K1/7P/8/5B2/8/8 b - - 0 1",
+        frames=[
+            fr(None, "", "The Most Famous Save in Chess: The Wrong-Colored Rook Pawn!",
+               "White is up a FULL BISHOP AND A PAWN — yet this position is a 100% DEAD DRAW! Look at the h8 promotion square: h8 is a DARK square, while White's Bishop on f3 only controls LIGHT squares! As long as Black's King reaches h8/g8, White can NEVER drive Black out without causing Stalemate!",
+               [["g8", "h8", "BEST_MOVE"]], [["h8", "KEY_SQUARE"], ["f3", "STRATEGIC_ZONE"]]),
+            fr("g8h8", "Kh8!", "1... Kh8! — Locking Yourself Into the Safe Corner!",
+               "Black's King simply oscillates between h8 and g8! White's light-squared Bishop can NEVER give check on h8! If White pushes h6-h7, Black gets stalemated on h8!",
+               [["g8", "h8", "BEST_MOVE"]], [["h8", "KEY_SQUARE"]]),
+            fr("h5h6", "h6", "2. h6 — White Pushes, Black Stays Calm on g8/h8",
+               "Black steps `2... Kg8` — even if White plays `3. Bd5+ Kh8 4. h7`, Black has ZERO legal moves and is NOT in check = STALEMATE DRAW!",
+               [["h8", "g8", "BEST_MOVE"]], [["g8", "KEY_SQUARE"]]),
+            fr("h8g8", "Kg8!", "2... Kg8! — Fortress Mastered!",
+               "Knowing fortresses changes how you play entire middlegames: when down material, you can deliberately SACRIFICE your last piece to liquidate into a Wrong-Colored Rook Pawn or Queen-vs-Fortress draw and walk away smiling!",
+               [["h8", "g8", "BEST_MOVE"]], [["h8", "KEY_SQUARE"], ["g8", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "6k1/8/6K1/7P/8/5B2/8/8 b - - 0 1",
+            "bad_move_uci": "g8f8", "bad_move_san": "Kf8??",
+            "bad_refutation_uci": ["h5h6"],
+            "bad_explanation": "Running AWAY from the h8 corner with ...Kf8?? lets White's King step onto h7 and seal you OUT of h8 forever — turning a dead draw into a loss!",
+            "good_move_uci": "g8h8", "good_move_san": "Kh8!",
+            "good_explanation": "1... Kh8! claims the dark-square corner immediately — White's light-squared Bishop can never evict you!",
+            "why_question": "When is Bishop + Rook Pawn vs. Lone King an automatic DRAW?",
+            "why_options": [
+                "When the defending King reaches the promotion corner AND the Bishop does NOT control the color of that corner square!",
+                "Whenever the Bishop is on the a1–h8 diagonal.",
+                "Only when the defending King runs to the opposite side of the board."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Grandmaster fortress instinct! Wrong-color corner = 100% draw — never leave the corner!"
+        },
+        drills=[
+            dr("Drill 1: Claim the Wrong-Colored Corner Fortress!",
+               "6k1/8/6K1/7P/8/5B2/8/8 b - - 0 1",
+               "White's Bishop is light-squared while h8 is DARK! Step into the exact fortress square to secure a 100% draw.",
+               ["g8h8"], {"g8f8": "Never leave the h8 corner! Running to f8 lets White play h6-Kh7 and win!"},
+               "Kh8! You now own the wrong-colored corner forever — White can never win!",
+               [["g8", "h8", "BEST_MOVE"]], [["h8", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "6k1/8/6K1/7P/8/5B2/8/8 b - - 0 1",
+            "goal": "Hold the Wrong-Colored Rook Pawn draw as Black: stay safely on h8/g8 for 5 moves!",
+            "coach_plan_hint": "Keep your King strictly on h8 and g8 — never step out to f8!",
+            "bot_elo": 1800, "objective_type": "HOLD_DRAW", "min_user_moves": 5, "target_cp": -120,
+        },
+        triggers=[
+            "Bishop + Rook Pawn vs. King -> Check corner color! If Bishop color != corner color -> Sprint your King to that corner for a DRAW!",
+            "When defending a lost endgame -> Look for sacrifices that liquidate into a known fortress (wrong rook pawn, opposite bishops, Philidor)!",
+            "When ATTACKING with Bishop + Rook Pawn -> Cut the enemy King OFF from the corner before pushing the pawn!"
+        ],
+    ),
+]

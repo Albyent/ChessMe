@@ -555,6 +555,10 @@ fun ActiveMatchScreen(
     var liveCoachNote by remember(config) { mutableStateOf<String?>(null) }
     var hintArrows by remember(config) { mutableStateOf<List<BoardArrow>>(emptyList()) }
     var evalWhiteCp by remember(config) { mutableIntStateOf(20) }
+    var blunderGuardEnabled by remember(config) { mutableStateOf(!config.isPassAndPlay && config.assistPreset == AssistPreset.COACH) }
+    var pendingBlunderMove by remember(config) { mutableStateOf<Move?>(null) }
+    var pendingBlunderMessage by remember(config) { mutableStateOf<String?>(null) }
+    var guardChecking by remember(config) { mutableStateOf(false) }
     var savedGameId by remember(config) { mutableStateOf<Long?>(null) }
     var pendingConfirmAction by remember(config) { mutableStateOf<String?>(null) } // "resign" | "draw" | "leave"
 
@@ -680,7 +684,9 @@ fun ActiveMatchScreen(
         }
     }
 
-    fun handlePlayerMove(move: Move) {
+    fun commitPlayerMove(move: Move) {
+        pendingBlunderMove = null
+        pendingBlunderMessage = null
         val posBefore = game.currentPosition
         val san = SanCodec.toSan(posBefore, move)
         val nextGame = game.playMove(move)
@@ -734,6 +740,47 @@ fun ActiveMatchScreen(
         }
     }
 
+    fun handlePlayerMove(move: Move) {
+        if (!config.isPassAndPlay && config.assistPreset == AssistPreset.COACH && blunderGuardEnabled && !guardChecking) {
+            val posBefore = game.currentPosition
+            val san = SanCodec.toSan(posBefore, move)
+            val posAfter = posBefore.makeMove(move)
+            val snapHash = posBefore.zobristHash
+            guardChecking = true
+            scope.launch {
+                try {
+                    val beforeEval = engine.analyzeOnce(posBefore.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 130L))
+                    val afterEval = engine.analyzeOnce(posAfter.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 130L))
+                    if (game.currentPosition.zobristHash != snapHash) return@launch
+                    val cpBefore = beforeEval.primaryLine?.score?.toWhiteCp(posBefore.sideToMove) ?: evalWhiteCp
+                    val cpAfter = afterEval.primaryLine?.score?.toWhiteCp(posAfter.sideToMove) ?: cpBefore
+                    val moverSign = if (posBefore.sideToMove == ChessColor.WHITE) 1 else -1
+                    val cpLoss = (cpBefore - cpAfter) * moverSign
+                    if (cpLoss >= 250) {
+                        val oppReply = afterEval.bestMoveUci?.let { posAfter.findLegalUciMove(it) }
+                        val oppSan = oppReply?.let { SanCodec.toSan(posAfter, it) }
+                        pendingBlunderMove = move
+                        pendingBlunderMessage = if (oppSan != null) {
+                            "Blunder Guard: $san lets your opponent punish you with $oppSan! Pause and scan Checks, Captures & Threats."
+                        } else {
+                            "Blunder Guard: $san drops significant material or safety. Pause and check all threats first."
+                        }
+                        hintArrows = if (oppReply != null) {
+                            listOf(BoardArrow(oppReply.from.index, oppReply.to.index, ArrowKind.THREAT))
+                        } else emptyList()
+                        feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
+                        return@launch
+                    }
+                } finally {
+                    guardChecking = false
+                }
+                commitPlayerMove(move)
+            }
+            return
+        }
+        commitPlayerMove(move)
+    }
+
     val isTabletop180 = config.isPassAndPlay && passOrientation == PassPlayOrientation.TABLETOP_180
     val boardFlipped = when {
         config.isPassAndPlay && passOrientation == PassPlayOrientation.AUTO_FLIP ->
@@ -783,18 +830,43 @@ fun ActiveMatchScreen(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = when {
-                    paused -> "Paused"
-                    botThinking -> "Thinking..."
-                    config.isPassAndPlay -> passOrientation.label
-                    else -> config.assistPreset.title
-                },
-                style = ChessMeTypography.monoSmall,
-                color = palette.accent,
-                maxLines = 1,
-                softWrap = false
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!config.isPassAndPlay && config.assistPreset == AssistPreset.COACH) {
+                    Box(
+                        modifier = Modifier
+                            .clip(ChessMeRadii.tag)
+                            .background(if (blunderGuardEnabled) palette.accentSoft else palette.raisedSurface)
+                            .border(1.dp, if (blunderGuardEnabled) palette.accent.copy(alpha = 0.6f) else palette.hairline, ChessMeRadii.tag)
+                            .clickable(role = Role.Button) {
+                                blunderGuardEnabled = !blunderGuardEnabled
+                                pendingBlunderMove = null
+                                pendingBlunderMessage = null
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (blunderGuardEnabled) "Guard ON" else "Guard OFF",
+                            style = ChessMeTypography.monoSmall,
+                            color = if (blunderGuardEnabled) palette.accent else palette.mutedText,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Text(
+                    text = when {
+                        paused -> "Paused"
+                        guardChecking -> "Checking..."
+                        botThinking -> "Thinking..."
+                        config.isPassAndPlay -> passOrientation.label
+                        else -> config.assistPreset.title
+                    },
+                    style = ChessMeTypography.monoSmall,
+                    color = palette.accent,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
 
         // TOP PLAYER BAR (rotated 180° in Tabletop mode matching Stitch Pass & Play!)
@@ -1035,6 +1107,36 @@ fun ActiveMatchScreen(
                                     }
                                 },
                                 modifier = Modifier.height(36.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            val blunderMove = pendingBlunderMove
+            if (blunderMove != null && pendingBlunderMessage != null && !game.status.isOver) {
+                Spacer(modifier = Modifier.height(8.dp))
+                HairlineCard(accentBorder = palette.negative.copy(alpha = 0.65f)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = pendingBlunderMessage!!,
+                            style = ChessMeTypography.bodySmall,
+                            color = palette.primaryText
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChessMePrimaryButton(
+                                text = "Rethink move",
+                                onClick = {
+                                    pendingBlunderMove = null
+                                    pendingBlunderMessage = null
+                                    hintArrows = emptyList()
+                                },
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            ChessMeSecondaryButton(
+                                text = "Play anyway",
+                                onClick = { commitPlayerMove(blunderMove) },
+                                modifier = Modifier.weight(1f).height(46.dp)
                             )
                         }
                     }

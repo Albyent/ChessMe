@@ -34,11 +34,18 @@ import com.chessme.feature.analyze.AnalysisSandboxScreen
 import com.chessme.feature.analyze.AnalyzeHubScreen
 import com.chessme.feature.analyze.BoardEditorScreen
 import com.chessme.feature.analyze.GameReviewScreen
+import com.chessme.feature.learn.BoardVisionGymScreen
+import com.chessme.feature.learn.DailyWorkoutScreen
+import com.chessme.feature.learn.FreshConceptReviewScreen
 import com.chessme.feature.learn.InteractiveLessonScreen
 import com.chessme.feature.learn.LearnHomeScreen
 import com.chessme.feature.learn.PillarCatalogScreen
+import com.chessme.feature.learn.PlacementDiagnosticScreen
 import com.chessme.feature.learn.PuzzleTrainerScreen
+import com.chessme.feature.learn.TierExamScreen
+import com.chessme.feature.learn.WoodpeckerCycleScreen
 import com.chessme.feature.openings.OpeningCourseDetailScreen
+import com.chessme.feature.openings.OpeningMasterclassScreen
 import com.chessme.feature.openings.OpeningsExplorerScreen
 import com.chessme.feature.openings.RepertoireTrainerScreen
 import com.chessme.feature.play.ActiveMatchScreen
@@ -62,7 +69,14 @@ sealed interface ChessMeRoute {
     data class Lesson(val lessonId: String) : ChessMeRoute
     data object Puzzles : ChessMeRoute
     data class OpeningCourse(val courseId: String) : ChessMeRoute
+    data class OpeningChapterStudio(val courseId: String, val chapterIndex: Int) : ChessMeRoute
     data class RepertoireTrainer(val targetId: String, val startInDrillMode: Boolean = false) : ChessMeRoute
+    data object BoardVisionGym : ChessMeRoute
+    data object PlacementDiagnostic : ChessMeRoute
+    data class TierExam(val tier: Int) : ChessMeRoute
+    data object FreshConceptReview : ChessMeRoute
+    data object WoodpeckerCycles : ChessMeRoute
+    data object DailyWorkout : ChessMeRoute
     data class ActiveMatch(val config: MatchLaunchConfig) : ChessMeRoute
     data class GameReview(val gameId: Long) : ChessMeRoute
     data class AnalysisSandbox(val fen: String) : ChessMeRoute
@@ -94,7 +108,14 @@ private fun ChessMeRoute.toDto(): SavedRouteDto = when (this) {
     is ChessMeRoute.Lesson -> SavedRouteDto("lesson", arg1 = lessonId)
     is ChessMeRoute.Puzzles -> SavedRouteDto("puzzles")
     is ChessMeRoute.OpeningCourse -> SavedRouteDto("course", arg1 = courseId)
+    is ChessMeRoute.OpeningChapterStudio -> SavedRouteDto("opening_ch", arg1 = courseId, longArg = chapterIndex.toLong())
     is ChessMeRoute.RepertoireTrainer -> SavedRouteDto("repertoire", arg1 = targetId, flag = startInDrillMode)
+    is ChessMeRoute.BoardVisionGym -> SavedRouteDto("vision")
+    is ChessMeRoute.PlacementDiagnostic -> SavedRouteDto("placement")
+    is ChessMeRoute.TierExam -> SavedRouteDto("tier_exam", longArg = tier.toLong())
+    is ChessMeRoute.FreshConceptReview -> SavedRouteDto("concept_recall")
+    is ChessMeRoute.WoodpeckerCycles -> SavedRouteDto("woodpecker")
+    is ChessMeRoute.DailyWorkout -> SavedRouteDto("daily_workout")
     is ChessMeRoute.ActiveMatch -> SavedRouteDto(
         kind = "match",
         arg1 = config.startingFen,
@@ -117,7 +138,14 @@ private fun SavedRouteDto.toRoute(): ChessMeRoute = when (kind) {
     "lesson" -> ChessMeRoute.Lesson(arg1)
     "puzzles" -> ChessMeRoute.Puzzles
     "course" -> ChessMeRoute.OpeningCourse(arg1)
+    "opening_ch" -> ChessMeRoute.OpeningChapterStudio(arg1, longArg.toInt().coerceAtLeast(1))
     "repertoire" -> ChessMeRoute.RepertoireTrainer(arg1, startInDrillMode = flag)
+    "vision" -> ChessMeRoute.BoardVisionGym
+    "placement" -> ChessMeRoute.PlacementDiagnostic
+    "tier_exam" -> ChessMeRoute.TierExam(longArg.toInt().coerceIn(0, 5))
+    "concept_recall" -> ChessMeRoute.FreshConceptReview
+    "woodpecker" -> ChessMeRoute.WoodpeckerCycles
+    "daily_workout" -> ChessMeRoute.DailyWorkout
     "match" -> ChessMeRoute.ActiveMatch(
         MatchLaunchConfig(
             isPassAndPlay = isPassAndPlay,
@@ -265,7 +293,12 @@ fun ChessMeRootApp(
                             val dueId = container.journalRepo.getFirstDueRepertoireId() ?: "vienna_gambit"
                             push(ChessMeRoute.RepertoireTrainer(dueId, startInDrillMode = true))
                         },
-                        onOpenThemeStudio = { switchTab(ChessMeTab.YOU) }
+                        onOpenThemeStudio = { switchTab(ChessMeTab.YOU) },
+                        onOpenDailyWorkout = { push(ChessMeRoute.DailyWorkout) },
+                        onOpenVisionGym = { push(ChessMeRoute.BoardVisionGym) },
+                        onOpenWoodpecker = { push(ChessMeRoute.WoodpeckerCycles) },
+                        onOpenPlacement = { push(ChessMeRoute.PlacementDiagnostic) },
+                        onOpenConceptRecall = { push(ChessMeRoute.FreshConceptReview) }
                     )
                     ChessMeTab.OPENINGS -> OpeningsExplorerScreen(
                         contentRepo = container.contentRepo,
@@ -306,7 +339,70 @@ fun ChessMeRootApp(
                     journalRepo = container.journalRepo,
                     revision = revision,
                     onBack = ::pop,
+                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
+                    onOpenTierExam = { tier -> push(ChessMeRoute.TierExam(tier)) }
+                )
+
+                is ChessMeRoute.BoardVisionGym -> BoardVisionGymScreen(
+                    journalRepo = container.journalRepo,
+                    feedback = container.feedback,
+                    preferences = preferences,
+                    revision = revision,
+                    onBack = ::pop
+                )
+
+                is ChessMeRoute.PlacementDiagnostic -> PlacementDiagnosticScreen(
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    feedback = container.feedback,
+                    preferences = preferences,
+                    onBack = ::pop,
+                    onStartRecommendedTier = { tier ->
+                        backStack = listOf(ChessMeRoute.TabHome, ChessMeRoute.PillarCatalog("tier_$tier"))
+                    }
+                )
+
+                is ChessMeRoute.TierExam -> TierExamScreen(
+                    tier = route.tier,
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    feedback = container.feedback,
+                    preferences = preferences,
+                    onBack = ::pop,
                     onOpenLesson = { push(ChessMeRoute.Lesson(it)) }
+                )
+
+                is ChessMeRoute.FreshConceptReview -> FreshConceptReviewScreen(
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    feedback = container.feedback,
+                    preferences = preferences,
+                    revision = revision,
+                    onBack = ::pop,
+                    onOpenRepertoireDue = {
+                        val dueId = container.journalRepo.getFirstDueRepertoireId() ?: "vienna_gambit"
+                        backStack = backStack.dropLast(1) + ChessMeRoute.RepertoireTrainer(dueId, startInDrillMode = true)
+                    }
+                )
+
+                is ChessMeRoute.WoodpeckerCycles -> WoodpeckerCycleScreen(
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    feedback = container.feedback,
+                    preferences = preferences,
+                    revision = revision,
+                    onBack = ::pop
+                )
+
+                is ChessMeRoute.DailyWorkout -> DailyWorkoutScreen(
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    revision = revision,
+                    onBack = ::pop,
+                    onOpenVisionGym = { push(ChessMeRoute.BoardVisionGym) },
+                    onOpenConceptRecall = { push(ChessMeRoute.FreshConceptReview) },
+                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
+                    onOpenOpeningCourse = { push(ChessMeRoute.OpeningCourse(it)) }
                 )
 
                 is ChessMeRoute.Lesson -> InteractiveLessonScreen(
@@ -335,9 +431,12 @@ fun ChessMeRootApp(
                 is ChessMeRoute.OpeningCourse -> OpeningCourseDetailScreen(
                     courseId = route.courseId,
                     contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
                     preferences = preferences,
+                    revision = revision,
                     onBack = ::pop,
                     onOpenTrainer = { push(ChessMeRoute.RepertoireTrainer(it)) },
+                    onOpenChapter = { cid, chIdx -> push(ChessMeRoute.OpeningChapterStudio(cid, chIdx)) },
                     onPlayFromFen = { fen, name, side ->
                         push(
                             ChessMeRoute.ActiveMatch(
@@ -348,6 +447,21 @@ fun ChessMeRootApp(
                                 )
                             )
                         )
+                    }
+                )
+
+                is ChessMeRoute.OpeningChapterStudio -> OpeningMasterclassScreen(
+                    courseId = route.courseId,
+                    chapterIndex = route.chapterIndex,
+                    contentRepo = container.contentRepo,
+                    journalRepo = container.journalRepo,
+                    engine = container.engine,
+                    feedback = container.feedback,
+                    tts = container.tts,
+                    preferences = preferences,
+                    onBack = ::pop,
+                    onOpenChapter = { cid, chIdx ->
+                        backStack = backStack.dropLast(1) + ChessMeRoute.OpeningChapterStudio(cid, chIdx)
                     }
                 )
 
@@ -383,7 +497,8 @@ fun ChessMeRootApp(
                     feedback = container.feedback,
                     tts = container.tts,
                     preferences = preferences,
-                    onBack = ::pop
+                    onBack = ::pop,
+                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) }
                 )
 
                 is ChessMeRoute.AnalysisSandbox -> AnalysisSandboxScreen(

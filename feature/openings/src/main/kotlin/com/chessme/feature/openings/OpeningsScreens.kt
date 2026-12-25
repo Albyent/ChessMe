@@ -85,18 +85,27 @@ fun OpeningsExplorerScreen(
     onOpenTrainer: (String) -> Unit
 ) {
     val palette = LocalChessMePalette.current
-    var sectionIdx by remember { mutableIntStateOf(1) } // 0=Courses, 1=My repertoire, 2=Ranked ECO
+    var sectionIdx by remember { mutableIntStateOf(0) } // 0=Courses, 1=My repertoire, 2=Ranked ECO
     var sideFilter by remember { mutableStateOf("All") }
     var sortWinRate by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val courses = remember(sideFilter, searchQuery, sortWinRate) {
+    val masterclassChapterCounts = remember {
+        contentRepo.getCoursesWithMasterclasses().associateWith { cid ->
+            contentRepo.getOpeningChapters(cid).size
+        }
+    }
+    val courses = remember(sideFilter, searchQuery, sortWinRate, masterclassChapterCounts) {
         val raw = contentRepo.getCourses(sideFilter, searchQuery)
         if (sortWinRate) {
             raw.sortedByDescending { if (sideFilter == "Black") it.blackWinPct else it.whiteWinPct }
         } else {
-            raw
+            raw.sortedWith(
+                compareByDescending<OpeningCourse> { it.id == "london_system" }
+                    .thenByDescending { (masterclassChapterCounts[it.id] ?: 0) > 0 }
+                    .thenByDescending { it.masterGames }
+            )
         }
     }
     val ecoLines = remember(sideFilter, searchQuery, sortWinRate) {
@@ -341,9 +350,12 @@ fun OpeningsExplorerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (sectionIdx == 0) "Curated courses" else "Popular lines",
+                            text = if (sectionIdx == 0) "GM Opening Masterclasses & Courses" else "My repertoire & popular lines",
                             style = ChessMeTypography.sectionTitle,
-                            color = palette.primaryText
+                            color = palette.primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Text("${courses.size} courses", style = ChessMeTypography.monoSmall, color = palette.mutedText)
                     }
@@ -359,6 +371,7 @@ fun OpeningsExplorerScreen(
                             )
                         } else courses.forEachIndexed { idx, course ->
                             val savedCount = savedMoves.count { it.repertoireId == course.id }
+                            val gmChapters = masterclassChapterCounts[course.id] ?: 0
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -401,11 +414,24 @@ fun OpeningsExplorerScreen(
                                         )
                                     }
                                 }
-                                Text(
-                                    text = if (savedCount > 0) "$savedCount saved" else course.side,
-                                    style = ChessMeTypography.monoSmall,
-                                    color = if (savedCount > 0) palette.accent else palette.secondaryText
-                                )
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    if (gmChapters > 0) {
+                                        Text(
+                                            text = "GM · $gmChapters ch",
+                                            style = ChessMeTypography.monoSmall,
+                                            color = palette.accent,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                    Text(
+                                        text = if (savedCount > 0) "$savedCount saved" else course.side,
+                                        style = ChessMeTypography.monoSmall,
+                                        color = if (savedCount > 0 && gmChapters == 0) palette.accent else palette.secondaryText,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                             if (idx < courses.lastIndex) HairlineDivider()
                         }
@@ -420,15 +446,20 @@ fun OpeningsExplorerScreen(
 fun OpeningCourseDetailScreen(
     courseId: String,
     contentRepo: ContentDatabaseRepository,
+    journalRepo: UserJournalRepository,
     preferences: AppPreferences,
+    revision: Long = 0L,
     onBack: () -> Unit,
     onOpenTrainer: (String) -> Unit,
+    onOpenChapter: (String, Int) -> Unit = { _, _ -> },
     onPlayFromFen: (String, String, String) -> Unit
 ) {
     val palette = LocalChessMePalette.current
     val course: OpeningCourse = remember(courseId) {
         contentRepo.getCourseById(courseId) ?: contentRepo.getCourses().first()
     }
+    val chapters = remember(courseId) { contentRepo.getOpeningChapters(courseId) }
+    val completedChapters = remember(revision, courseId) { journalRepo.getCompletedOpeningChapterIds() }
     val parsedMain = remember(course.mainLinePgn) { PgnCodec.parse(course.mainLinePgn).getOrNull() }
     val positions = remember(parsedMain) {
         val list = mutableListOf(Position.INITIAL)
@@ -488,6 +519,68 @@ fun OpeningCourseDetailScreen(
                     highlighted = plyIdx == i + 1,
                     onClick = { plyIdx = i + 1 }
                 )
+            }
+        }
+
+        if (chapters.isNotEmpty()) {
+            val doneCount = chapters.count { it.id in completedChapters }
+            HairlineCard(
+                modifier = Modifier.padding(bottom = 12.dp),
+                accentBorder = palette.accent.copy(alpha = 0.45f)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("GM Interactive Masterclass", style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                        Text("$doneCount/${chapters.size} done", style = ChessMeTypography.monoSmall, color = palette.accent)
+                    }
+                    Text(
+                        "Step move-by-move through every opponent setup, clickable 'What if?' refutations, branch drills, and thematic sparring.",
+                        style = ChessMeTypography.bodySmall,
+                        color = palette.secondaryText
+                    )
+                    chapters.forEach { ch ->
+                        val isDone = ch.id in completedChapters
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ChessMeRadii.control)
+                                .background(if (isDone) palette.accentSoft else palette.raisedSurface)
+                                .border(1.dp, if (isDone) palette.accent.copy(alpha = 0.5f) else palette.hairline, ChessMeRadii.control)
+                                .clickable(role = Role.Button) { onOpenChapter(course.id, ch.chapterIndex) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = "Ch. ${ch.chapterIndex} · ${ch.title}",
+                                    style = ChessMeTypography.labelMedium,
+                                    color = palette.primaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = ch.subtitle,
+                                    style = ChessMeTypography.bodySmall,
+                                    color = palette.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = if (isDone) "Done" else "Study →",
+                                style = ChessMeTypography.monoSmall,
+                                color = palette.accent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
             }
         }
 

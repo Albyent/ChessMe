@@ -14,9 +14,35 @@ import json
 import os
 import re
 import sqlite3
+import sys
 from collections import defaultdict
 
 ROOT = "/home/albyent/Projects/ChessMe"
+SCRIPTS_DIR = os.path.join(ROOT, "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+
+from academy_v2.common import hydrate_drills_from_cc0
+from academy_v2.verify_content import (
+    StockfishVerifier,
+    verify_exam_item,
+    verify_masterclass,
+    verify_opening_chapter,
+)
+from academy_v2.tier0_foundations import LESSONS as TIER0_LESSONS
+from academy_v2.tier1_blunder_tactics import LESSONS as TIER1_LESSONS
+from academy_v2.tier2_calculation import LESSONS as TIER2_LESSONS
+from academy_v2.tier3_imbalances import LESSONS as TIER3_LESSONS
+from academy_v2.tier4_prophylaxis import LESSONS as TIER4_LESSONS
+from academy_v2.tier5_endgames import LESSONS as TIER5_LESSONS
+from academy_v2.openings_white import OPENING_CHAPTERS as WHITE_CHAPTERS
+from academy_v2.openings_black import OPENING_CHAPTERS as BLACK_CHAPTERS
+from academy_v2.diagnostics_and_exams import (
+    PLACEMENT_QUESTIONS,
+    TIER_EXAMS,
+    WOODPECKER_SETS,
+)
+
 CACHE = os.path.join(ROOT, ".assets-cache")
 OUT_DB = os.path.join(ROOT, "core/database/src/main/assets/databases/chessme_content.db")
 
@@ -100,9 +126,41 @@ CREATE TABLE lessons (
     practice_success_body TEXT NOT NULL,
     playout_fen TEXT NOT NULL,
     playout_goal TEXT NOT NULL,
-    playout_bot_elo INTEGER NOT NULL
+    playout_bot_elo INTEGER NOT NULL,
+    tier INTEGER NOT NULL DEFAULT 0,
+    elo_band TEXT NOT NULL DEFAULT '0–600',
+    motif_tags_json TEXT NOT NULL DEFAULT '[]',
+    masterclass_json TEXT
 );
 CREATE INDEX idx_lessons_pillar ON lessons(pillar, order_index);
+CREATE INDEX idx_lessons_tier ON lessons(tier, order_index);
+
+CREATE TABLE opening_chapters (
+    id TEXT PRIMARY KEY,
+    course_id TEXT NOT NULL,
+    chapter_index INTEGER NOT NULL,
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX idx_opening_chapters_course ON opening_chapters(course_id, chapter_index);
+
+CREATE TABLE placement_questions (
+    id TEXT PRIMARY KEY,
+    difficulty_elo INTEGER NOT NULL,
+    payload_json TEXT NOT NULL
+);
+
+CREATE TABLE tier_exams (
+    id TEXT PRIMARY KEY,
+    tier INTEGER NOT NULL,
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX idx_tier_exams_tier ON tier_exams(tier, id);
+
+CREATE TABLE woodpecker_sets (
+    id TEXT PRIMARY KEY,
+    min_rating INTEGER NOT NULL,
+    payload_json TEXT NOT NULL
+);
 
 CREATE TABLE puzzles (
     id TEXT PRIMARY KEY,
@@ -432,470 +490,294 @@ for ec in EXTRA_COURSES:
         (ec[0], ec[1], ec[2], ec[3], ec[4], ec[5], ec[6], ec[7], json.dumps(plans), json.dumps(traps), json.dumps(drills), ec[8], ec[9], ec[10], ec[11], ec[12])
     )
 
-# 4. 50 Interactive 4-Step Lessons (10 per pillar, ALL positions & solution UCI moves 100% FIDE legal!)
-# Format: (id, pillar, idx, title, subtitle, keycap, mins, xp, concept_fen, headline, body, arrows, practice_fen, prompt, sol_uci, sol_san, refutations, success, playout_fen, playout_goal, bot_elo)
-LESSONS = [
-    # --- PILLAR 1: FOUNDATIONS ---
-    ("f_01", "Foundations", 1, "How the rook controls files", "Open lines and clean rank sweeps", "Re8#", 5, 15,
-     "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "Rooks dominate open files and the back rank",
-     "Rooks travel any number of unobstructed squares vertically or horizontally. On an open file they reach the enemy back rank in a single move.",
-     [["e1", "e8", "BEST_MOVE"]],
-     "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "Deliver checkmate on the back rank with your rook.", "e1e8", "Re8#",
-     {"e1e7": "Re7 attacks the seventh rank, but Black's king can escape. Go all the way to the eighth rank."},
-     "Re8# traps the Black king behind its own pawns with no escape squares.",
-     "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "Convert the rook advantage and checkmate Black.", 400),
+# 4. ChessMe v2.0 Zero-to-Hero Grandmaster Academy (60 Masterclasses, 52 Opening Chapters,
+#    8 Placement Questions, 48 Blind Tier Exam Items, 3 Woodpecker Speed-Cycle Sets)
 
-    ("f_02", "Foundations", 2, "The bishop on long diagonals", "Unstoppable diagonal pressure", "Bxf7+", 5, 15,
-     "r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "Bishops slice across the whole board",
-     "Each bishop stays on one square color for the entire game. Aiming your bishop at f7 targets the weakest square in Black's opening camp.",
-     [["c4", "f7", "BEST_MOVE"]],
-     "4k3/5p2/8/8/2B5/8/8/4K2R w K - 0 1", "Capture the undefended pawn with check using your bishop.", "c4f7", "Bxf7+",
-     {"c4d5": "Bd5 centralizes, but leaves the f7 pawn untouched."},
-     "Bxf7+ wins a pawn with check and drives the Black king into the open.",
-     "4k3/8/8/8/8/8/5PPP/2B1K2R w K - 0 1", "Use your bishop and rook together to checkmate.", 400),
+VALID_ARROW_KINDS = {"BEST_MOVE", "THREAT", "FORK_TARGET", "PIN_RAY", "CANDIDATE"}
+VALID_HIGHLIGHT_KINDS = {"KEY_SQUARE", "WEAK_TARGET", "THREAT", "STRATEGIC_ZONE"}
 
-    ("f_03", "Foundations", 3, "Knight jumps and outposts", "Leaping over crowded centers", "Nc7+", 6, 15,
-     "r3k3/ppp2ppp/8/3N4/8/8/PPP2PPP/4K3 w q - 0 1", "Knights are the only piece that can jump",
-     "Knights move in an L-shape (two squares one way, one square perpendicular) and switch square color on every jump.",
-     [["d5", "c7", "BEST_MOVE"], ["c7", "e8", "FORK_TARGET"], ["c7", "a8", "FORK_TARGET"]],
-     "r3k3/ppp2ppp/8/3N4/8/8/PPP2PPP/4K3 w q - 0 1", "Jump your knight to attack the king and rook together.", "d5c7", "Nc7+",
-     {"d5e7": "Ne7 only gives check without winning the a8 rook."},
-     "Nc7+ forks the Black king on e8 and the rook on a8.",
-     "r3k3/ppp2ppp/8/3N4/8/8/PPP2PPP/4K3 w q - 0 1", "Win the rook and convert the endgame.", 400),
 
-    ("f_04", "Foundations", 4, "Queen and king checkmate", "Coordinating the strongest piece", "Qg7#", 6, 20,
-     "6k1/8/5K1Q/8/8/8/8/8 w - - 0 1", "The queen needs your king to finish the mate",
-     "Alone, a queen cannot checkmate a king. Bring your own king close to protect the queen on the mating square.",
-     [["h6", "g7", "BEST_MOVE"]],
-     "6k1/8/5K1Q/8/8/8/8/8 w - - 0 1", "Deliver checkmate in one move supported by your king.", "h6g7", "Qg7#",
-     {"h6h7": "Qh7+ lets the king flee to f8.", "h6f8": "Qf8+ allows Kxf8, losing your queen."},
-     "Qg7# is protected by your king on f6 and covers every escape square.",
-     "4k3/8/8/8/8/8/8/3QK3 w - - 0 1", "Checkmate the lone Black king without stalemating.", 500),
+def norm_arrow_kind(k: str) -> str:
+    if k in VALID_ARROW_KINDS:
+        return k
+    if k in ("MISTAKE", "BLUNDER", "BAD"):
+        return "THREAT"
+    return "BEST_MOVE"
 
-    ("f_05", "Foundations", 5, "Castling for king safety", "Two pieces move at once", "O-O", 5, 15,
-     "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "Castle early to shelter your king",
-     "Castling moves your king two squares toward a rook and brings the rook over to the center in a single turn.",
-     [["e1", "g1", "BEST_MOVE"]],
-     "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "Castle kingside to secure your king.", "e1g1", "O-O",
-     {"e1f1": "Kf1 forfeits your right to castle and traps the h1 rook."},
-     "O-O tucks the king behind three pawns and activates the rook toward e1.",
-     "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "Play from here keeping your king safe.", 500),
 
-    ("f_06", "Foundations", 6, "En passant pawn capture", "Stopping pawns that sneak past", "exd6", 6, 20,
-     "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "Capture passing pawns on the very next turn",
-     "When an enemy pawn advances two squares from its starting rank and lands beside your pawn, you may capture it diagonally on the square it passed over—only on the immediate next turn.",
-     [["e5", "d6", "BEST_MOVE"]],
-     "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "Capture the Black d5 pawn en passant.", "e5d6", "exd6",
-     {"e5e6": "Pushing e6 leaves Black's d5 pawn alive."},
-     "exd6 removes the d5 pawn cleanly and creates an unstoppable passed pawn.",
-     "4k3/8/3P4/8/8/8/8/4K3 w - - 0 1", "Promote your passed pawn and win.", 500),
+def norm_highlight_kind(k: str) -> str:
+    return k if k in VALID_HIGHLIGHT_KINDS else "KEY_SQUARE"
 
-    ("f_07", "Foundations", 7, "Pawn promotion and underpromotion", "Turning a pawn into a queen", "e8=Q#", 6, 20,
-     "6k1/4P1pp/8/8/8/8/6PP/6K1 w - - 0 1", "Reach the final rank to promote",
-     "A pawn reaching the 8th rank transforms immediately into a queen, rook, bishop, or knight.",
-     [["e7", "e8", "BEST_MOVE"]],
-     "6k1/4P1pp/8/8/8/8/6PP/6K1 w - - 0 1", "Promote your e-pawn to a queen with checkmate.", "e7e8q", "e8=Q#",
-     {"e7e8n": "Underpromoting to a knight does not mate here."},
-     "e8=Q# delivers an immediate back-rank checkmate.",
-     "6k1/4P1pp/8/8/8/8/6PP/6K1 w - - 0 1", "Promote and finish the game.", 450),
 
-    ("f_08", "Foundations", 8, "Avoiding stalemate traps", "Always leave a legal square when ahead", "Qa2#", 6, 20,
-     "k7/8/1K6/8/8/8/1Q6/8 w - - 0 1", "Checkmate traps a king in check; stalemate draws",
-     "If your opponent has zero legal moves and is not in check, the game ends in a draw immediately. Leave breathing room or give check.",
-     [["b2", "a2", "BEST_MOVE"]],
-     "k7/8/1K6/8/8/8/1Q6/8 w - - 0 1", "Deliver checkmate cleanly without stalemating Black.", "b2a2", "Qa2#",
-     {"b2c2": "Qc2 leaves Black with no legal moves—that is a stalemate draw."},
-     "Qa2# checks the king while your king on b6 guards a7 and b7.",
-     "k7/8/2K5/8/8/8/3Q4/8 w - - 0 1", "Checkmate without allowing stalemate.", 500),
+def ser_arrows(arrs):
+    return [
+        {"from": a[0], "to": a[1], "kind": norm_arrow_kind(a[2])}
+        for a in (arrs or [])
+        if len(a) >= 3
+    ]
 
-    ("f_09", "Foundations", 9, "The ladder checkmate", "Two rooks push the king to the edge", "Ra8#", 6, 20,
-     "4k3/1R6/8/8/8/8/R7/4K3 w - - 0 1", "Cut off ranks one step at a time",
-     "Keep one rook holding the rank beneath the king while the second rook steps past it to deliver checkmate.",
-     [["a2", "a8", "BEST_MOVE"]],
-     "4k3/1R6/8/8/8/8/R7/4K3 w - - 0 1", "Finish the ladder checkmate with the a2 rook.", "a2a8", "Ra8#",
-     {"b7b8": "Rb8+ lets the king escape down to d7."},
-     "Ra8# seals the 8th rank while the b7 rook guards the entire 7th rank.",
-     "4k3/8/8/8/8/8/R6R/4K3 w - - 0 1", "Execute the two-rook ladder mate.", 500),
 
-    ("f_10", "Foundations", 10, "Counting attackers and defenders", "Win free material, skip bad trades", "Nxe5", 7, 20,
-     "r1bqkb1r/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "Count who attacks a square before capturing",
-     "A square is safe to capture on when your attackers outnumber the opponent's defenders or when you trade a cheaper piece for a pricier one.",
-     [["f3", "e5", "BEST_MOVE"]],
-     "r1bqkb1r/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3", "Capture the completely undefended central pawn.", "f3e5", "Nxe5",
-     {"d2d4": "d4 is fine, but Black's e5 pawn is completely free right now."},
-     "Nxe5 wins a clean central pawn because Black has zero defenders on e5.",
-     "r1bqkb1r/pppp1ppp/8/4N3/4P3/8/PPPP1PPP/RNBQKB1R b KQkq - 0 3", "Play on up a full central pawn.", 600),
+def ser_highlights(hls):
+    return [
+        {"square": h[0], "kind": norm_highlight_kind(h[1])}
+        for h in (hls or [])
+        if len(h) >= 2
+    ]
 
-    # --- PILLAR 2: TACTICS & CALCULATION ---
-    ("t_01", "Tactics", 1, "The knight fork", "Attack two pieces at once", "Ne6+", 8, 20,
-     "r2q4/5pk1/1p5p/8/5N2/3P4/PP3PP1/4R1K1 w - - 0 1", "A fork attacks two pieces at once",
-     "Your opponent can only save one. Knights are famous for it, because their L-shaped jump cannot be blocked.",
-     [["f4", "e6", "BEST_MOVE"], ["e6", "d8", "FORK_TARGET"], ["e6", "g7", "FORK_TARGET"]],
-     "r2q4/5pk1/1p5p/8/5N2/3P4/PP3PP1/4R1K1 w - - 0 1", "Find the brilliant knight fork attacking King and Queen.", "f4e6", "Ne6+",
-     {"f4h5": "Nh5+ checks the king, but misses the Black queen on d8.", "e1e8": "Re8 allows Qxe8, losing your rook."},
-     "Forcing the king to move leaves the queen on d8 defenseless. Black loses material on the very next turn.",
-     "r2q4/5pk1/1p2N2p/8/8/3P4/PP3PP1/4R1K1 b - - 1 1", "Capture the queen and convert the winning endgame.", 800),
 
-    ("t_02", "Tactics", 2, "The absolute pin", "Freeze a piece in front of the king", "Re1", 8, 20,
-     "4k3/8/8/4q3/8/8/8/R5K1 w - - 0 1", "An absolute pin makes moving illegal",
-     "When a sliding piece attacks an enemy piece shielding the king behind it, that front piece cannot legally move off the line.",
-     [["a1", "e1", "PIN_RAY"]],
-     "4k3/8/8/4q3/8/8/8/R5K1 w - - 0 1", "Pin Black's queen directly to its king along the e-file.", "a1e1", "Re1",
-     {"g1f1": "Moving the king lets Black's queen escape the e-file."},
-     "Re1 pins the Black queen to the e8 king—Black cannot save the queen.",
-     "4k3/8/8/4q3/8/8/8/4R1K1 b - - 1 1", "Win the pinned queen and convert to checkmate.", 700),
+def ser_what_if(w):
+    return {
+        "label": w["label"],
+        "fromPrev": bool(w.get("from_prev", False)),
+        "movesUci": list(w.get("moves_uci", [])),
+        "commentary": w.get("commentary", ""),
+        "arrows": ser_arrows(w.get("arrows")),
+        "highlights": ser_highlights(w.get("highlights")),
+    }
 
-    ("t_03", "Tactics", 3, "The skewer", "Force the valuable piece out of the way", "Ra8+", 8, 20,
-     "4k2q/8/8/8/8/8/8/R5K1 w - - 0 1", "A skewer is a reverse pin",
-     "Attack the more valuable piece in front (like the king) so it must step aside, exposing the queen or rook behind it.",
-     [["a1", "a8", "BEST_MOVE"], ["a8", "h8", "PIN_RAY"]],
-     "4k2q/8/8/8/8/8/8/R5K1 w - - 0 1", "Skewer the Black king and queen along the 8th rank.", "a1a8", "Ra8+",
-     {"a1a7": "Ra7 does not check the king, letting Black save the queen."},
-     "Ra8+ forces the king off the 8th rank and wins the h8 queen on the next move.",
-     "R3k2q/8/8/8/8/8/8/6K1 b - - 1 1", "Capture the queen and finish the checkmate.", 800),
 
-    ("t_04", "Tactics", 4, "Discovered attack", "Unmask a hidden slider behind your piece", "Bxh7+", 9, 25,
-     "r2q1rk1/ppp2ppp/2n5/3p4/3P4/3B1N2/PPP2PPP/R2Q1RK1 w - - 0 10", "Move one piece to unleash the piece behind it",
-     "A discovered attack creates two threats in one turn: the moving piece attacks one target while revealing a long-range battery behind it.",
-     [["d3", "h7", "BEST_MOVE"]],
-     "3q2k1/5ppp/8/8/8/3B4/5PPP/3R2K1 w - - 0 1", "Move the bishop with check to unmask your rook against Black's queen.", "d3h7", "Bxh7+",
-     {"d3e4": "Be4 misses check, letting Black rescue the d8 queen."},
-     "Bxh7+ gives check with the bishop while the d1 rook wins the queen on d8.",
-     "3q3k/5ppB/8/8/8/8/5PPP/3R2K1 w - - 1 2", "Capture the d8 queen and convert.", 900),
+def ser_frame(f):
+    return {
+        "moveUci": f.get("move_uci"),
+        "moveSan": f.get("move_san", ""),
+        "headline": f.get("headline", ""),
+        "body": f.get("body", ""),
+        "arrows": ser_arrows(f.get("arrows")),
+        "highlights": ser_highlights(f.get("highlights")),
+        "whatIfs": [ser_what_if(w) for w in f.get("what_ifs", [])],
+    }
 
-    ("t_05", "Tactics", 5, "Double check", "Only the king can answer two checks at once", "Nc7+", 9, 25,
-     "4k3/8/4N3/8/8/8/8/4R1K1 w - - 0 1", "Double check cannot be blocked or captured",
-     "When a moving piece gives check and reveals a check from behind, the opponent has no choice but to move their king.",
-     [["e6", "c7", "BEST_MOVE"], ["e1", "e8", "PIN_RAY"]],
-     "4k3/8/4N3/8/8/8/8/4R1K1 w - - 0 1", "Deliver a double check with your knight while uncovering your rook.", "e6c7", "Nc7+",
-     {"e6d4": "Nd4+ uncovers the rook check only; jump to c7 for double check."},
-     "Nc7+ checks the king with both knight and rook simultaneously.",
-     "4k3/2N5/8/8/8/8/8/4R1K1 b - - 1 1", "Keep coordinating rook and knight to checkmate.", 900),
 
-    ("t_06", "Tactics", 6, "Back-rank mate tactics", "Punish an unventilated castled king", "Qxd8#", 8, 20,
-     "3r2k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1", "When pawns trap the king, the 8th rank is lethal",
-     "A castled king locked behind f7-g7-h7 has no flight square if a rook or queen invades the back rank.",
-     [["d1", "d8", "BEST_MOVE"]],
-     "3r2k1/5ppp/8/8/8/8/5PPP/3Q1RK1 w - - 0 1", "Capture the back-rank defender on d8 for immediate checkmate.", "d1d8", "Qxd8#",
-     {"f1e1": "Re1 threatens mate, but gives Black time to create an escape with h6."},
-     "Qxd8# removes the lone defender and delivers back-rank checkmate.",
-     "3r2k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 1", "Deliver the back-rank mate cleanly.", 800),
+def ser_contrast(c):
+    return {
+        "fen": c["fen"],
+        "badMoveUci": c["bad_move_uci"],
+        "badMoveSan": c["bad_move_san"],
+        "badRefutationUci": list(c.get("bad_refutation_uci", [])),
+        "badExplanation": c["bad_explanation"],
+        "goodMoveUci": c["good_move_uci"],
+        "goodMoveSan": c["good_move_san"],
+        "goodExplanation": c["good_explanation"],
+        "whyQuestion": c["why_question"],
+        "whyOptions": list(c["why_options"]),
+        "correctOptionIndex": int(c["correct_option_index"]),
+        "whyCorrectFeedback": c["why_correct_feedback"],
+    }
 
-    ("t_07", "Tactics", 7, "Removing the defender", "Eliminate the piece holding everything together", "Bxf6", 9, 25,
-     "r2q1rk1/ppp2ppp/2n2n2/4p1B1/4P3/2N2Q2/PPP2PPP/R3K2R w KQ - 0 10", "Destroy the guard before taking the prize",
-     "When an enemy piece defends a key square or another piece, capturing or driving away that defender collapses the whole defense.",
-     [["g5", "f6", "BEST_MOVE"]],
-     "3r2k1/5ppp/5n2/8/8/5B2/5PPP/3R2K1 w - - 0 1", "Remove the knight guarding d7 and the back rank.", "d1d8", "Rxd8+",
-     {"f3c6": "Bc6 misses the immediate back-rank strike."},
-     "Rxd8+ eliminates the d8 rook directly with check.",
-     "3R2k1/5ppp/5n2/8/8/5B2/5PPP/6K1 b - - 0 1", "Convert your extra piece cleanly.", 950),
 
-    ("t_08", "Tactics", 8, "Deflection", "Lure a defender off its vital post", "Qe8+", 9, 25,
-     "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1", "Pull the overworked defender away",
-     "If one enemy piece is doing two defensive jobs at once, force it to abandon one of them.",
-     [["b2", "e5", "BEST_MOVE"]],
-     "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1", "Deflect Black's d8 rook from defending e8 by offering your queen on b8.", "b2b8", "Qb8",
-     {"e1e8": "Re8+ allows Rxe8 and Black defends."},
-     "Qb8 forces Black's rook off the back rank—after Rxb8, Re8# is checkmate.",
-     "1Q1r2k1/5ppp/8/8/8/8/5PPP/4R1K1 b - - 1 1", "Finish the mating attack.", 1000),
+def ser_drill(d):
+    return {
+        "title": d["title"],
+        "fen": d["fen"],
+        "prompt": d["prompt"],
+        "solutionUci": list(d["solution_uci"]),
+        "refutations": dict(d.get("refutations") or {}),
+        "successBody": d.get("success_body", ""),
+        "arrows": ser_arrows(d.get("arrows")),
+        "highlights": ser_highlights(d.get("highlights")),
+    }
 
-    ("t_09", "Tactics", 9, "Smothered mate pattern", "King boxed in by its own army", "Nf7#", 10, 30,
-     "6rk/6pp/8/6N1/8/8/6PP/6K1 w - - 0 1", "A single knight can mate a boxed-in king",
-     "When a king is surrounded on every side by its own pieces, a knight check cannot be blocked and delivers checkmate.",
-     [["g5", "f7", "BEST_MOVE"]],
-     "6rk/6pp/8/6N1/8/8/6PP/6K1 w - - 0 1", "Deliver smothered checkmate in one move with your knight.", "g5f7", "Nf7#",
-     {"g5e6": "Ne6 misses check and lets Black play h6 to create breathing room."},
-     "Nf7# is checkmate—Black's king on h8 is completely boxed in by its own rook and pawns.",
-     "5rk1/5ppp/8/6N1/8/8/5PPP/6K1 w - - 0 1", "Use your active knight to build a kingside attack.", 1050),
 
-    ("t_10", "Tactics", 10, "Mate-in-2 calculation", "Check, capture, and threat discipline", "Qh7+", 10, 30,
-     "5rk1/5ppp/8/8/8/3B4/5PPP/3Q2K1 w - - 0 1", "Always calculate forcing checks first",
-     "Checks reduce your opponent's legal responses to one or two squares, making two- and three-move sequences effortless to verify.",
-     [["d1", "h5", "BEST_MOVE"]],
-     "6k1/5p1p/6p1/8/8/8/5PPP/3QR1K1 w - - 0 1", "Start the winning back-rank assault on e8.", "e1e8", "Re8+",
-     {"d1d8": "Qd8+ allows Kg7 without trapping the king."},
-     "Re8+ forces Kg7, setting up a decisive queen invasion on d4.",
-     "4R1k1/5p1p/6p1/8/8/8/5PPP/3Q2K1 b - - 1 1", "Convert the winning attack.", 1100),
+def ser_sparring(s):
+    return {
+        "fen": s["fen"],
+        "goal": s["goal"],
+        "coachPlanHint": s["coach_plan_hint"],
+        "botElo": int(s["bot_elo"]),
+        "objectiveType": s.get("objective_type", "WIN_ADVANTAGE"),
+        "minUserMoves": int(s.get("min_user_moves", 4)),
+        "targetCp": int(s.get("target_cp", 180)),
+    }
 
-    # --- PILLAR 3: OPENINGS & REPERTOIRES ---
-    ("o_01", "Openings", 1, "Three golden opening rules", "Center, development, and king safety", "Nf3", 6, 15,
-     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "Control the center and develop with tempo",
-     "In the first ten moves: claim central squares (e4/d4), develop knights and bishops once each, and castle early.",
-     [["g1", "f3", "BEST_MOVE"], ["f3", "e5", "FORK_TARGET"]],
-     "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "Develop a knight while attacking Black's e5 pawn.", "g1f3", "Nf3",
-     {"d1h5": "Qh5 brings the queen out too early, inviting ...Nc6 and ...Nf6 with tempo."},
-     "Nf3 develops toward the center, prepares castling, and immediately pressures e5.",
-     "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", "Complete development and castle within 6 moves.", 800),
 
-    ("o_02", "Openings", 2, "Italian Game fundamentals", "Pressure f7 and build a classical center", "Bc4", 7, 20,
-     "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "Target the f7 weak point cleanly",
-     "Bc4 develops a second minor piece, clears the way to castle, and aims straight at f7—the only pawn guarded solely by Black's king.",
-     [["f1", "c4", "BEST_MOVE"]],
-     "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "Play the Italian bishop development.", "f1c4", "Bc4",
-     {"f1e2": "Be2 is solid, but far more passive than Bc4."},
-     "Bc4 claims the a2-g8 diagonal and keeps rapid castling ready.",
-     "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", "Play the Italian middlegame.", 950),
+def ser_masterclass(mc):
+    return {
+        "startFen": mc["start_fen"],
+        "frames": [ser_frame(f) for f in mc["frames"]],
+        "contrast": ser_contrast(mc["contrast"]),
+        "drills": [ser_drill(d) for d in mc["drills"]],
+        "sparring": ser_sparring(mc["sparring"]),
+        "triggers": list(mc["triggers"]),
+    }
 
-    ("o_03", "Openings", 3, "Ruy Lopez pressure", "Attack the defender of e5", "Bb5", 8, 20,
-     "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "Indirect pressure defines the Spanish",
-     "Bb5 does not win e5 immediately, but it places lasting tension on the c6 knight and fights for central control.",
-     [["f1", "b5", "BEST_MOVE"]],
-     "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", "Enter the Ruy Lopez by pressuring c6.", "f1b5", "Bb5",
-     {"d2d4": "d4 enters the Scotch; try the classical Spanish bishop move."},
-     "Bb5 establishes the Ruy Lopez, preparing O-O, c3, and d4.",
-     "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3", "Maintain Spanish pressure.", 1100),
 
-    ("o_04", "Openings", 4, "Meeting 1. e4 with the Caro-Kann", "Solid structure with active bishop", "Bf5", 8, 20,
-     "rnbqkbnr/pp2pppp/2p5/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3", "Free your light-squared bishop before e6",
-     "Unlike the French Defense, the Caro-Kann develops the c8 bishop outside the pawn chain before playing e6.",
-     [["c8", "f5", "BEST_MOVE"]],
-     "rnbqkbnr/pp2pppp/2p5/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3", "Develop Black's light-squared bishop outside the pawn chain.", "c8f5", "Bf5",
-     {"e7e6": "Playing e6 first locks your c8 bishop behind your own pawns."},
-     "Bf5 claims the h7-b1 diagonal before closing with e6 and striking with c5.",
-     "rn1qkbnr/pp2pppp/2p5/3pPb2/3P4/8/PPP2PPP/RNBQKBNR w KQkq - 1 4", "Play the Caro-Kann Advance as Black.", 1100),
+def ser_opening_chapter(ch):
+    return {
+        "id": ch["id"],
+        "courseId": ch["course_id"],
+        "chapterIndex": int(ch["chapter_index"]),
+        "title": ch["title"],
+        "subtitle": ch["subtitle"],
+        "side": ch["side"],
+        "startFen": ch["start_fen"],
+        "frames": [ser_frame(f) for f in ch["frames"]],
+        "drills": [ser_drill(d) for d in ch["drills"]],
+        "sparringFen": ch["sparring_fen"],
+        "sparringGoal": ch["sparring_goal"],
+        "sparringCoachHint": ch["sparring_coach_hint"],
+        "keyIdeas": list(ch["key_ideas"]),
+    }
 
-    ("o_05", "Openings", 5, "The Queen's Gambit offer", "Deflect Black's central pawn", "c4", 7, 20,
-     "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2", "Offer a wing pawn to dominate the center",
-     "2. c4 is not a true sacrifice—White easily regains the pawn while gaining a powerful two-pawn center.",
-     [["c2", "c4", "BEST_MOVE"]],
-     "rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2", "Challenge Black's d5 pawn with the Queen's Gambit.", "c2c4", "c4",
-     {"c1f4": "Bf4 is the London System; here practice the classical Queen's Gambit."},
-     "2. c4 puts immediate pressure on d5 and opens the c-file for White's pieces.",
-     "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq - 0 2", "Press your central space advantage.", 1050),
 
-    ("o_06", "Openings", 6, "Vienna Gambit strike", "Seize initiative with f4", "fxe5", 8, 25,
-     "rnbqkb1r/ppp2ppp/5n2/3pp3/4PP2/2N5/PPPP2PP/R1BQKBNR w KQkq - 0 4", "Open the f-file and fight for central control",
-     "In the Vienna Gambit after 3... d5, capturing 4. fxe5 opens the f-file and gains tempo on the f6 knight.",
-     [["f4", "e5", "BEST_MOVE"]],
-     "rnbqkb1r/ppp2ppp/5n2/3pp3/4PP2/2N5/PPPP2PP/R1BQKBNR w KQkq - 0 4", "Play the main saved line in the Vienna Gambit.", "f4e5", "fxe5",
-     {"e4d5": "exd5 is playable, but misses the sharp attack on the f6 knight."},
-     "4. fxe5 hits the knight immediately and opens the f-file for White's rook.",
-     "rnbqkb1r/ppp2ppp/5n2/3pP3/4P3/2N5/PPPP2PP/R1BQKBNR b KQkq - 0 4", "Attack along the open f-file.", 1150),
+def ser_placement(q):
+    return {
+        "id": q["id"],
+        "difficultyElo": int(q["difficulty_elo"]),
+        "recommendedTier": int(q["recommended_tier"]),
+        "fen": q["fen"],
+        "prompt": q["prompt"],
+        "solutionUci": list(q["solution_uci"]),
+        "explanation": q["explanation"],
+    }
 
-    ("o_07", "Openings", 7, "Countering the Sicilian Defense", "Open the d-file with d4", "d4", 8, 20,
-     "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3", "Open the center to use your lead in development",
-     "After 1. e4 c5 2. Nf3 d6, 3. d4 opens lines rapidly while Black still has pieces on the back rank.",
-     [["d2", "d4", "BEST_MOVE"]],
-     "rnbqkbnr/pp2pppp/3p4/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3", "Break open the center against the Sicilian.", "d2d4", "d4",
-     {"f1e2": "Be2 lets Black equalize effortlessly with ...Nc6 and ...e5."},
-     "3. d4 enters the Open Sicilian with active diagonals for both bishops.",
-     "rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3", "Play the Open Sicilian attack.", 1200),
 
-    ("o_08", "Openings", 8, "Punishing early queen raids", "Develop pieces while chasing the queen", "Nc6", 7, 20,
-     "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2", "Defend calmly and win free tempi",
-     "Against early queen attacks like 2. Qh5, protect e5 with a developing move first—never push g6 before e5 is defended.",
-     [["b8", "c6", "BEST_MOVE"]],
-     "rnbqkbnr/pppp1ppp/8/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 1 2", "Defend e5 while developing a piece.", "b8c6", "Nc6",
-     {"g7g6": "2... g6?? blunders 3. Qxe5+, forking your king and h8 rook!"},
-     "2... Nc6 defends e5 cleanly so 3... g6 next turn kicks the queen with tempo.",
-     "r1bqkbnr/pppp1ppp/2n5/4p2Q/4P3/8/PPPP1PPP/RNB1KBNR w KQkq - 2 3", "Punish the exposed queen.", 900),
+def ser_tier_exam(e):
+    return {
+        "id": e["id"],
+        "tier": int(e["tier"]),
+        "fen": e["fen"],
+        "prompt": e["prompt"],
+        "solutionUci": list(e["solution_uci"]),
+        "conceptReveal": e["concept_reveal"],
+        "linkedLessonId": e["linked_lesson_id"],
+    }
 
-    ("o_09", "Openings", 9, "The London pyramid setup", "Harmonious piece placement every game", "e3", 7, 20,
-     "rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq - 2 3", "Build the rock-solid d4-e3-c3 triangle",
-     "After placing the dark-squared bishop on f4, solidify the center with e3, Nf3, Bd3, and c3.",
-     [["e2", "e3", "BEST_MOVE"]],
-     "rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR w KQkq - 2 3", "Complete the first half of the London triangle.", "e2e3", "e3",
-     {"e2e4": "e4 gives away the pawn to Nxe4."},
-     "3. e3 opens the diagonal for the f1 bishop while locking down the d4 square.",
-     "rnbqkb1r/ppp1pppp/5n2/3p4/3P1B2/4P3/PPP2PPP/RN1QKBNR b KQkq - 0 3", "Play the London middlegame plan.", 1000),
 
-    ("o_10", "Openings", 10, "Hypermodern fianchetto control", "Control the center from the wings", "Bg7", 8, 25,
-     "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3", "Aim your bishop down the h8-a1 diagonal",
-     "In the King's Indian and Grünfeld, Black lets White occupy the center briefly before striking it with the g7 bishop and ...e5 or ...c5.",
-     [["f8", "g7", "BEST_MOVE"]],
-     "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR b KQkq - 1 3", "Complete Black's kingside fianchetto.", "f8g7", "Bg7",
-     {"d7d6": "d6 is fine, but developing Bg7 prepares O-O immediately."},
-     "Bg7 turns the dark-squared bishop into a long-range powerhouse and prepares castling.",
-     "rnbqk2r/ppppppbp/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4", "Launch the King's Indian counterattack.", 1250),
+def ser_woodpecker(w):
+    return {
+        "id": w["id"],
+        "title": w["title"],
+        "subtitle": w["subtitle"],
+        "minRating": int(w["min_rating"]),
+        "maxRating": int(w["max_rating"]),
+        "themes": list(w["themes"]),
+        "count": int(w["count"]),
+    }
 
-    # --- PILLAR 4: MIDDLEGAME STRATEGY ---
-    ("m_01", "Middlegame", 1, "Knight outposts on weak squares", "Anchor a knight where pawns cannot chase it", "Nd5", 9, 25,
-     "r1bq1rk1/pp2bppp/2n1p3/3p4/3P4/2N1PN2/PP3PPP/R1BQ1RK1 w - - 0 10", "An outpost cannot be attacked by enemy pawns",
-     "A square in the opponent's half that no enemy pawn can ever attack becomes a permanent home for a knight.",
-     [["c3", "e4", "BEST_MOVE"]],
-     "r2q1rk1/pp3ppp/2p1b3/8/4P3/2N5/PP3PPP/R2Q1RK1 w - - 0 14", "Centralize your knight onto the strong d5 outpost.", "c3d5", "Nd5",
-     {"c3a4": "A knight on the rim is dim; step into the central d5 square."},
-     "Nd5 dominates the board, attacking c7, e7, and f6 simultaneously.",
-     "r2q1rk1/pp3ppp/2p1b3/3N4/4P3/8/PP3PPP/R2Q1RK1 b - - 1 14", "Use your dominant knight to build an attack.", 1250),
 
-    ("m_02", "Middlegame", 2, "Rooks belong on open files", "Seize the highway into the enemy camp", "Re1", 8, 20,
-     "r2q1rk1/ppp2ppp/2n2n2/8/8/2N2N2/PPP2PPP/R2Q1RK1 w - - 0 11", "Place rooks on files with no pawns",
-     "Rooks are passive behind pawns. Slide them to open or half-open files to penetrate the 7th and 8th ranks.",
-     [["f1", "e1", "BEST_MOVE"]],
-     "r2q1rk1/ppp2ppp/2n2n2/8/8/2N2N2/PPP2PPP/R2Q1RK1 w - - 0 11", "Claim the open e-file with your rook.", "f1e1", "Re1",
-     {"a1b1": "Rb1 points at your own b2 pawn instead of an open file."},
-     "Re1 seizes the open e-file and prepares to double rooks or invade e7.",
-     "r2q1rk1/ppp2ppp/2n2n2/8/8/2N2N2/PPP2PPP/R2QR1K1 b - - 1 11", "Dominate the open e-file.", 1200),
+ALL_LESSONS = (
+    list(TIER0_LESSONS)
+    + list(TIER1_LESSONS)
+    + list(TIER2_LESSONS)
+    + list(TIER3_LESSONS)
+    + list(TIER4_LESSONS)
+    + list(TIER5_LESSONS)
+)
+ALL_CHAPTERS = list(WHITE_CHAPTERS) + list(BLACK_CHAPTERS)
+ALL_COURSE_IDS = {c[0] for c in COURSES} | {ec[0] for ec in EXTRA_COURSES}
 
-    ("m_03", "Middlegame", 3, "Rook on the seventh rank", "Paralyze the enemy king and harvest pawns", "Re7", 9, 25,
-     "3r2k1/ppp2ppp/8/8/8/8/PPP2PPP/4R1K1 w - - 0 22", "A rook on the 7th rank is worth a pawn",
-     "Invading the 7th rank traps the opponent's king on the back rank while attacking base pawns from the side.",
-     [["e1", "e7", "BEST_MOVE"]],
-     "3r2k1/ppp2ppp/8/8/8/8/PPP2PPP/4R1K1 w - - 0 22", "Invade the seventh rank with your rook.", "e1e7", "Re7",
-     {"e1e8": "Re8+ trades rooks into a drawn endgame instead of invading."},
-     "Re7 hits c7 immediately and cuts off Black's king along the back rank.",
-     "3r2k1/ppp1Rppp/8/8/8/8/PPP2PPP/6K1 b - - 1 22", "Harvest Black's pawns from the 7th rank.", 1300),
+assert len(ALL_LESSONS) == 60, f"Expected 60 lessons, got {len(ALL_LESSONS)}"
+assert len({l["id"] for l in ALL_LESSONS}) == 60, "Duplicate lesson IDs!"
+assert len(ALL_CHAPTERS) == 52, f"Expected 52 opening chapters, got {len(ALL_CHAPTERS)}"
+assert len({c["id"] for c in ALL_CHAPTERS}) == 52, "Duplicate chapter IDs!"
+assert len(PLACEMENT_QUESTIONS) == 8, f"Expected 8 placement questions, got {len(PLACEMENT_QUESTIONS)}"
+assert len(WOODPECKER_SETS) == 3, f"Expected 3 woodpecker sets, got {len(WOODPECKER_SETS)}"
 
-    ("m_04", "Middlegame", 4, "Good bishop vs. bad bishop", "Keep pawns off your bishop's color", "Be3", 9, 25,
-     "r2q1rk1/pp2bppp/2p1pn2/3p4/3P4/2P1PN2/PP3PPP/R1BQ1RK1 w - - 0 11", "Trade off your bad bishop, keep your good one",
-     "A bishop blocked by its own pawns on the same color is a tall pawn. Open diagonals or trade it for an active enemy minor piece.",
-     [["c1", "d2", "BEST_MOVE"]],
-     "4k3/pp3ppp/2p1p3/3pP3/3P4/2P2N2/PP3PPP/4K3 w - - 0 20", "Advance your king toward the center to exploit the dark squares.", "e1d2", "Kd2",
-     {"f3g5": "Ng5 is premature before activating your king in the transition."},
-     "Kd2 brings the king into play while Black's light squares remain stiff.",
-     "4k3/pp3ppp/2p1p3/3pP3/3P4/2P2N2/PP1K1PPP/8 b - - 1 20", "Exploit the dark-square weaknesses.", 1300),
+for ch in ALL_CHAPTERS:
+    assert ch["course_id"] in ALL_COURSE_IDS, f"Unknown course_id {ch['course_id']} in chapter {ch['id']}"
 
-    ("m_05", "Middlegame", 5, "The bishop pair advantage", "Two bishops sweep open boards", "Rad1", 9, 25,
-     "r1bq1rk1/ppp2ppp/2n2n2/8/2B5/4BN2/PPP1QPPP/R4RK1 w - - 0 11", "Open the position when you hold two bishops",
-     "Together, two bishops cover every square color on the board. Open lines with pawn breaks to maximize their long-range power.",
-     [["a1", "d1", "BEST_MOVE"]],
-     "r1bq1rk1/ppp2ppp/2n2n2/8/2B5/4BN2/PPP1QPPP/R4RK1 w - - 0 11", "Bring the rook to the open d-file to support your two bishops.", "a1d1", "Rad1",
-     {"c4b3": "Retreating the bishop wastes tempo when you can seize the d-file."},
-     "Rad1 activates the rook with tempo on Black's queen and supports both bishops.",
-     "r1bq1rk1/ppp2ppp/2n2n2/8/2B5/4BN2/PPP1QPPP/3R1RK1 b - - 1 11", "Use both bishops across the open board.", 1350),
+lesson_id_set = {l["id"] for l in ALL_LESSONS}
+flat_tier_exams = []
+for tier_key, items in TIER_EXAMS.items():
+    for item in items:
+        assert item["linked_lesson_id"] in lesson_id_set, f"Unknown linked_lesson_id {item['linked_lesson_id']} in {item['id']}"
+        flat_tier_exams.append(item)
+assert len(flat_tier_exams) == 48, f"Expected 48 tier exam items, got {len(flat_tier_exams)}"
 
-    ("m_06", "Middlegame", 6, "Attacking pawn chains at the base", "Undermine the foundation, not the tip", "c5", 9, 25,
-     "rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/2P5/PP3PPP/RNBQKBNR b KQkq - 0 4", "Strike the base of a locked pawn chain",
-     "In French and Caro-Kann chains, attacking White's d4 base with ...c5 collapses the support behind the advanced e5 pawn.",
-     [["c7", "c5", "BEST_MOVE"]],
-     "rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/2P5/PP3PPP/RNBQKBNR b KQkq - 0 4", "Attack the base of White's pawn chain immediately.", "c7c5", "c5",
-     {"f7f6": "f6 attacks the tip before c5 undermines d4—start with c5."},
-     "c5 pressures d4 directly and opens the queen's diagonal to b6.",
-     "rnbqkbnr/pp3ppp/4p3/2ppP3/3P4/2P5/PP3PPP/RNBQKBNR w KQkq - 0 5", "Keep piling pressure onto d4.", 1350),
+# Hydrate every Masterclass with real Stockfish-verified CC0 Lichess multi-move motif drills (3+ drills each)
+sf = StockfishVerifier()
+try:
+    used_cc0_ids = set()
+    hydrate_drills_from_cc0(sf, ALL_LESSONS, used_cc0_ids)
 
-    ("m_07", "Middlegame", 7, "Minority attack on the queenside", "Create a backward target pawn", "b5", 10, 30,
-     "r2q1rk1/pp2bppp/2p1pn2/3p4/1P1P4/2P1PN2/P4PPP/R1BQ1RK1 w - - 0 14", "Use fewer pawns to fracture a majority",
-     "Advancing a4-b4-b5 against Black's a7-b7-c6 structure leaves Black with an isolated d5 or backward c6 pawn to target all game.",
-     [["b4", "b5", "BEST_MOVE"]],
-     "r2q1rk1/pp2bppp/2p1pn2/3p4/1P1P4/2P1PN2/P4PPP/R1BQ1RK1 w - - 0 14", "Launch the minority break against Black's c6 pawn.", "b4b5", "b5",
-     {"a2a3": "Too slow—b5 immediately creates structural tension on c6."},
-     "b5 forces a permanent weakness on the queenside regardless of how Black replies.",
-     "r2q1rk1/pp2bppp/2p1pn2/1P1p4/3P4/2P1PN2/P4PPP/R1BQ1RK1 b - - 0 14", "Target the weakened c6 square.", 1400),
+    # Strictly verify 100% of hydrated Masterclasses, Opening Chapters, and Diagnostics/Exams with Stockfish!
+    all_errors = []
+    for l in ALL_LESSONS:
+        assert len(l["masterclass"]["drills"]) >= 3, f"Lesson {l['id']} has < 3 drills after hydration!"
+        assert len(l["masterclass"]["frames"]) >= 2, f"Lesson {l['id']} has < 2 frames!"
+        assert len(l["masterclass"]["triggers"]) >= 3, f"Lesson {l['id']} has < 3 triggers!"
+        verify_masterclass(sf, l, all_errors)
+    for ch in ALL_CHAPTERS:
+        verify_opening_chapter(sf, ch, all_errors)
+    for q in PLACEMENT_QUESTIONS:
+        verify_exam_item(sf, q, all_errors)
+    for item in flat_tier_exams:
+        verify_exam_item(sf, item, all_errors)
+    if all_errors:
+        raise RuntimeError("FIDE legality verification FAILED:\n" + "\n".join(all_errors[:30]))
+finally:
+    sf.close()
 
-    ("m_08", "Middlegame", 8, "Prophylaxis — stopping the opponent's plan", "Ask what your opponent wants first", "h3", 9, 25,
-     "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN2/PPP2PPP/R1BQ1RK1 w - - 0 9", "Prevent counterplay before attacking",
-     "Strong players constantly ask: if it were my opponent's turn, what would they play? A quiet preventive move like h3 stops ...Bg4 pins cold.",
-     [["h2", "h3", "BEST_MOVE"]],
-     "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN2/PPP2PPP/R1BQ1RK1 w - - 0 9", "Prevent Black's annoying ...Bg4 pin prophylactically.", "h2h3", "h3",
-     {"a2a3": "a3 stops Bb4, but here ...Bg4 pinning your f3 knight is the main threat."},
-     "h3 takes away g4 from Black's bishop and gives your king luft on the back rank.",
-     "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN1P/PPP2PP1/R1BQ1RK1 b - - 0 9", "Carry out your central plan safely.", 1400),
+print(f"Verified 100% FIDE-legal with Stockfish 19: 60 Masterclasses ({sum(len(l['masterclass']['drills']) for l in ALL_LESSONS)} drills), 52 Opening Chapters, 8 Placement, 48 Tier Exam items!")
 
-    ("m_09", "Middlegame", 9, "Trading pieces when ahead", "Simplify to a winning endgame", "Qxd8+", 8, 20,
-     "3q1rk1/ppp2ppp/8/8/8/5N2/PPP2PPP/3Q1RK1 w - - 0 20", "When up material, trade pieces—not pawns",
-     "Every piece exchange magnifies a material advantage and strips away your opponent's tactical counterplay.",
-     [["d1", "d8", "BEST_MOVE"]],
-     "3q1rk1/ppp2ppp/8/8/8/5N2/PPP2PPP/3Q1RK1 w - - 0 20", "You are up a full knight—force the queens off the board.", "d1d8", "Qxd8",
-     {"f3d4": "Leaving queens on gives Black chances to complicate."},
-     "Qxd8 strips away Black's attacking power, leaving an effortless extra-knight endgame.",
-     "3r2k1/ppp2ppp/8/8/8/5N2/PPP2PPP/5RK1 w - - 0 21", "Convert the extra piece cleanly.", 1200),
-
-    ("m_10", "Middlegame", 10, "Opposite-side castling pawn storm", "Speed beats material in mutual attacks", "g4", 10, 30,
-     "r2q1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1BN2/PPP1QPPP/2KR3R w - - 0 11", "Throw flank pawns at the enemy king",
-     "When kings castle on opposite wings, your own pawns no longer shield your king—launch g4-h4 immediately to rip open the h-file.",
-     [["g2", "g4", "BEST_MOVE"]],
-     "r2q1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1BN2/PPP1QPPP/2KR3R w - - 0 11", "Start the kingside pawn storm immediately.", "g2g4", "g4",
-     {"c1b1": "Kb1 is useful later, but g4 immediately starts opening lines against Black's king."},
-     "g4 begins the race to tear open Black's g7-h7 fortress.",
-     "r2q1rk1/ppp2ppp/2n2n2/3p4/3P2P1/2N1BN2/PPP1QP1P/2KR3R b - - 0 11", "Break open the kingside and checkmate.", 1400),
-
-    # --- PILLAR 5: ENDGAME MASTERY ---
-    ("e_01", "Endgames", 1, "The rule of the square", "Know instantly if a king catches a pawn", "h5", 8, 20,
-     "8/8/8/8/7P/8/2k5/4K3 w - - 0 1", "Draw a mental square from pawn to promotion",
-     "Count the squares from your pawn to the 8th rank and project that same distance sideways. If the enemy king cannot step inside that square on its turn, the pawn promotes untouched.",
-     [["h4", "h5", "BEST_MOVE"]],
-     "8/8/8/8/7P/8/2k5/4K3 w - - 0 1", "Push the pawn so Black's king falls outside the square.", "h4h5", "h5",
-     {"e1e2": "Moving the king lets Black step inside the square with ...Kd3."},
-     "h5 puts the square on e5-h5-h8-e8—Black's king on c2 can never catch it.",
-     "8/8/8/7P/8/8/2k5/4K3 b - - 0 1", "Race the h-pawn to a queen and win.", 900),
-
-    ("e_02", "Endgames", 2, "King opposition and key squares", "Shoulder the enemy king aside", "Ke5", 9, 25,
-     "4k3/8/8/8/4K3/4P3/8/8 w - - 0 1", "Put your king in front of your pawn",
-     "Direct opposition means kings face each other with one empty square between them. Whoever does NOT have to move holds the opposition.",
-     [["e4", "e5", "BEST_MOVE"]],
-     "4k3/8/8/4P3/4K3/8/8/8 w - - 0 1", "Advance your king to seize a key square ahead of the pawn.", "e4f5", "Kf5",
-     {"e5e6": "Pushing the pawn without king support allows ...Ke7 drawing easily."},
-     "Kf5 steps ahead of the pawn toward the key 6th-rank squares.",
-     "4k3/8/8/4PK2/8/8/8/8 b - - 1 1", "Promote your pawn using opposition.", 1100),
-
-    ("e_03", "Endgames", 3, "King activity in the endgame", "Your king becomes a fighting piece", "Kf2", 8, 20,
-     "6k1/ppp2ppp/8/8/8/5P2/PPP3PP/6K1 w - - 0 30", "Activate your king toward the center",
-     "Once queens leave the board, the king is worth about 4 points of fighting strength. Rush it toward the center immediately.",
-     [["g1", "f2", "BEST_MOVE"]],
-     "6k1/ppp2ppp/8/8/8/5P2/PPP3PP/6K1 w - - 0 30", "Start marching your king toward the center.", "g1f2", "Kf2",
-     {"g2g3": "Pushing flank pawns wastes a crucial tempo in the king race."},
-     "Kf2 heads straight for e3-d4 to dominate the center.",
-     "6k1/ppp2ppp/8/8/8/5P2/PPP2KPP/8 b - - 1 30", "Outplay Black with your active king.", 1000),
-
-    ("e_04", "Endgames", 4, "The Lucena position", "Building the winning rook bridge", "Rc4", 10, 30,
-     "1K1k4/1P6/8/8/8/8/2R5/1r6 w - - 0 1", "Build a bridge on the fourth rank",
-     "The Lucena position is the most essential winning rook endgame: lift your rook to the 4th rank so it can later step in front of vertical checks and shelter your king.",
-     [["c2", "c4", "BEST_MOVE"]],
-     "1K1k4/1P6/8/8/8/8/2R5/1r6 w - - 0 1", "Lift your rook to the 4th rank to build the Lucena bridge.", "c2c4", "Rc4",
-     {"b8a7": "Stepping out before building the bridge invites endless rook checks."},
-     "Rc4 prepares the classic 4th-rank bridge so your king can step out and shield against checks.",
-     "1K1k4/1P6/8/8/2R5/8/8/1r6 b - - 1 1", "Complete the Lucena bridge and promote.", 1350),
-
-    ("e_05", "Endgames", 5, "The Philidor defense", "Holding a rook endgame a pawn down", "Re1+", 10, 30,
-     "4k3/8/4P3/4K3/8/8/8/3R3r b - - 0 1", "Hold the third rank, then check from behind",
-     "In the Philidor defense, keep your rook on the 6th rank to stop the enemy king from crossing. The moment the pawn advances to the 6th, drop to the 1st rank and check from behind.",
-     [["h1", "e1", "BEST_MOVE"]],
-     "4k3/8/4P3/4K3/8/8/8/3R3r b - - 0 1", "White's pawn just reached e6—give check from behind to draw.", "h1e1", "Re1+",
-     {"h1h5": "Side checks fail once the pawn reaches the 6th rank; check from behind."},
-     "Re1+ forces the White king away from the pawn or into perpetual checks from the rear.",
-     "4k3/8/4P3/4K3/8/8/8/3Rr3 w - - 1 2", "Hold the draw using rear checks.", 1350),
-
-    ("e_06", "Endgames", 6, "Protected passed pawn power", "Bind the enemy king while you raid", "Ke4", 9, 25,
-     "8/1p3k2/p7/3P4/2P5/8/6PP/5K2 w - - 0 35", "A protected passer acts as a permanent decoy",
-     "Black's king must stay near your protected passed d5 pawn, freeing your king to march to the other wing unopposed.",
-     [["f1", "e2", "BEST_MOVE"]],
-     "8/1p3k2/p7/3P4/2P5/8/6PP/5K2 w - - 0 35", "Activate your king while Black is tied to the d5 passer.", "f1e2", "Ke2",
-     {"d5d6": "Pushing d6 prematurely breaks the pawn protection."},
-     "Ke2 brings the king into the battle while Black cannot leave the d-file.",
-     "8/1p3k2/p7/3P4/2P5/8/4K1PP/8 b - - 1 35", "Convert the protected passed pawn.", 1250),
-
-    ("e_07", "Endgames", 7, "Rooks belong behind passed pawns", "Maximize rook range on both offense and defense", "Ra1", 9, 25,
-     "6k1/8/8/8/p7/8/1K6/7R w - - 0 40", "Place your rook behind the advancing pawn",
-     "Tarrasch's rule: a rook behind a passed pawn gains activity as the pawn advances, while a rook in front becomes more cramped every move.",
-     [["h1", "a1", "BEST_MOVE"]],
-     "6k1/8/8/8/p7/8/1K6/7R w - - 0 40", "Swing your rook directly behind Black's passed a-pawn.", "h1a1", "Ra1",
-     {"h1h4": "Attacking from the side gives Black time to push a3."},
-     "Ra1 stops the pawn cleanly from behind and prepares to win it with the king.",
-     "6k1/8/8/8/p7/8/1K6/R7 b - - 1 40", "Capture the a-pawn cleanly.", 1200),
-
-    ("e_08", "Endgames", 8, "Outside passed pawn decoy", "Lure the enemy king to the edge", "a5", 9, 25,
-     "8/5ppp/8/8/P7/8/5PPP/4K1k1 w - - 0 38", "Push the outside passer to drag the king away",
-     "An outside passed pawn forces the opponent's king to the far edge of the board while your king feasts on the opposite-wing pawns.",
-     [["a4", "a5", "BEST_MOVE"]],
-     "8/5ppp/4k3/8/P7/8/5PPP/4K3 w - - 0 38", "Push the outside a-pawn to pull Black's king away from the kingside.", "a4a5", "a5",
-     {"e1e2": "Pushing a5 first forces Black's king to commit to the queenside immediately."},
-     "a5 creates an unstoppable decoy that pulls Black's king far from f7-g7-h7.",
-     "8/5ppp/4k3/P7/8/8/5PPP/4K3 b - - 0 38", "Win the kingside pawns once Black chases the a-pawn.", 1300),
-
-    ("e_09", "Endgames", 9, "Zugzwang — when any move loses", "Pass the turn to break a defense", "e7+", 10, 30,
-     "3k4/8/3KP3/8/8/8/8/8 w - - 0 50", "Force your opponent to abandon their post",
-     "Zugzwang occurs when the player to move would prefer to skip their turn because every legal move worsens their position.",
-     [["e6", "e7", "BEST_MOVE"]],
-     "3k4/8/3KP3/8/8/8/8/8 w - - 0 50", "Advance the pawn with check without letting Black draw.", "e6e7", "e7+",
-     {"d6c6": "Kc6 lets Black step to e7 and capture your pawn for a draw."},
-     "e7+ keeps Black's king pinned to the back rank and avoids stalemate.",
-     "4k3/4P3/3K4/8/8/8/8/8 b - - 0 50", "Practice navigating promotion squares without stalemating.", 1350),
-
-    ("e_10", "Endgames", 10, "Rook and king checkmate", "Box the king in one rank at a time", "Ra8#", 9, 25,
-     "4k3/8/4K3/8/8/8/8/R7 w - - 0 1", "Oppose kings and deliver mate on the edge",
-     "With only king and rook, use your rook to shrink the box around the enemy king, take direct opposition with your king, and strike on the back rank.",
-     [["a1", "a8", "BEST_MOVE"]],
-     "4k3/8/4K3/8/8/8/8/R7 w - - 0 1", "Your kings are in direct opposition—deliver checkmate now.", "a1a8", "Ra8#",
-     {"a1a7": "Ra7 lets the king run away to f8."},
-     "Ra8# is checkmate because your king on e6 controls d7, e7, and f7.",
-     "4k3/8/8/8/3K4/8/8/R7 w - - 0 1", "Drive the Black king to the edge and checkmate.", 1000),
-]
-
-for l in LESSONS:
+masterclass_payloads_by_id = {}
+for l in ALL_LESSONS:
+    mc = l["masterclass"]
+    mc_kotlin = ser_masterclass(mc)
+    masterclass_payloads_by_id[l["id"]] = mc_kotlin
+    first_frame = mc["frames"][0]
+    first_drill = mc["drills"][0]
+    sp = mc["sparring"]
+    legacy_arrows = [
+        [a[0], a[1], norm_arrow_kind(a[2])]
+        for a in (first_frame.get("arrows") or [])
+        if len(a) >= 3
+    ]
     cur.execute(
-        "INSERT INTO lessons VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7], l[8], l[9], l[10],
-         json.dumps(l[11]), l[12], l[13], l[14], l[15], json.dumps(l[16]), l[17], l[18], l[19], l[20])
+        """INSERT INTO lessons (
+            id, pillar, order_index, title, subtitle, keycap_move, estimated_minutes, xp_reward,
+            concept_fen, concept_headline, concept_body, concept_arrows_json,
+            practice_fen, practice_prompt, practice_solution_uci, practice_solution_san,
+            practice_refutations_json, practice_success_body,
+            playout_fen, playout_goal, playout_bot_elo,
+            tier, elo_band, motif_tags_json, masterclass_json
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            l["id"], l["pillar"], int(l["order_index"]), l["title"], l["subtitle"],
+            l["keycap_move"], int(l["estimated_minutes"]), int(l["xp_reward"]),
+            mc["start_fen"], first_frame.get("headline", l["title"]), first_frame.get("body", l["subtitle"]),
+            json.dumps(legacy_arrows),
+            first_drill["fen"], first_drill["prompt"], first_drill["solution_uci"][0], l["keycap_move"],
+            json.dumps(first_drill.get("refutations") or {}), first_drill.get("success_body", ""),
+            sp["fen"], sp["goal"], int(sp["bot_elo"]),
+            int(l["tier"]), l["elo_band"], json.dumps(l["motif_tags"]), json.dumps(mc_kotlin),
+        )
+    )
+
+chapter_payloads = []
+for ch in ALL_CHAPTERS:
+    ch_kotlin = ser_opening_chapter(ch)
+    chapter_payloads.append(ch_kotlin)
+    cur.execute(
+        "INSERT INTO opening_chapters (id, course_id, chapter_index, payload_json) VALUES (?,?,?,?)",
+        (ch["id"], ch["course_id"], int(ch["chapter_index"]), json.dumps(ch_kotlin))
+    )
+
+placement_payloads = []
+for q in PLACEMENT_QUESTIONS:
+    q_kotlin = ser_placement(q)
+    placement_payloads.append(q_kotlin)
+    cur.execute(
+        "INSERT INTO placement_questions (id, difficulty_elo, payload_json) VALUES (?,?,?)",
+        (q["id"], int(q["difficulty_elo"]), json.dumps(q_kotlin))
+    )
+
+exam_payloads = []
+for item in flat_tier_exams:
+    e_kotlin = ser_tier_exam(item)
+    exam_payloads.append(e_kotlin)
+    cur.execute(
+        "INSERT INTO tier_exams (id, tier, payload_json) VALUES (?,?,?)",
+        (item["id"], int(item["tier"]), json.dumps(e_kotlin))
+    )
+
+woodpecker_payloads = []
+for w in WOODPECKER_SETS:
+    w_kotlin = ser_woodpecker(w)
+    woodpecker_payloads.append(w_kotlin)
+    cur.execute(
+        "INSERT INTO woodpecker_sets (id, min_rating, payload_json) VALUES (?,?,?)",
+        (w["id"], int(w["min_rating"]), json.dumps(w_kotlin))
     )
 
 # 5. Load 5,500+ verified CC0 Lichess puzzles from puzzles_cc0.csv
@@ -918,12 +800,14 @@ MOTIF_PRIORITY = [
     ("zugzwang", "Zugzwang"),
 ]
 
+
 def primary_motif(themes_str: str) -> str:
     tokens = set(themes_str.split())
     for key, label in MOTIF_PRIORITY:
         if key in tokens:
             return label
     return "Tactics"
+
 
 puzzle_count = 0
 with open(os.path.join(CACHE, "puzzles_cc0.csv"), newline="", encoding="utf-8") as f:
@@ -948,19 +832,20 @@ with open(os.path.join(CACHE, "puzzles_cc0.csv"), newline="", encoding="utf-8") 
 conn.commit()
 cur.execute("VACUUM")
 
-# Export verification manifest for Kotlin :core:chess strict FIDE legality audit
+# Export comprehensive v2.0 verification manifest for Kotlin :core:chess & :core:database audits
 verify_manifest = {
-    "lessons": [
+    "masterclasses": [
         {
-            "id": l[0],
-            "concept_fen": l[8],
-            "practice_fen": l[12],
-            "practice_solution_uci": l[14],
-            "refutation_ucis": list(l[16].keys()),
-            "playout_fen": l[18],
+            "id": l["id"],
+            "tier": int(l["tier"]),
+            "payload": masterclass_payloads_by_id[l["id"]],
         }
-        for l in LESSONS
+        for l in ALL_LESSONS
     ],
+    "opening_chapters": chapter_payloads,
+    "placement_questions": placement_payloads,
+    "tier_exams": exam_payloads,
+    "woodpecker_sets": woodpecker_payloads,
     "course_lines": [
         {"id": c[0], "pgn": c[5]} for c in COURSES
     ] + [
@@ -973,4 +858,9 @@ with open(os.path.join(CACHE, "content_verify.json"), "w", encoding="utf-8") as 
 conn.close()
 
 size_mb = os.path.getsize(OUT_DB) / (1024 * 1024)
-print(f"Built {OUT_DB}: {size_mb:.2f} MB | ECO={len(eco_rows)} | Courses={len(COURSES)+len(EXTRA_COURSES)} | Lessons={len(LESSONS)} | Puzzles={puzzle_count}")
+print(
+    f"Built {OUT_DB}: {size_mb:.2f} MB | ECO={len(eco_rows)} | Courses={len(COURSES)+len(EXTRA_COURSES)} "
+    f"| Masterclasses={len(ALL_LESSONS)} | OpeningChapters={len(ALL_CHAPTERS)} "
+    f"| Placement={len(PLACEMENT_QUESTIONS)} | TierExams={len(flat_tier_exams)} "
+    f"| Woodpecker={len(WOODPECKER_SETS)} | Puzzles={puzzle_count}"
+)

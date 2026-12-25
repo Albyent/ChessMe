@@ -12,6 +12,8 @@
 .assets-cache/
 *.apk
 *.aab
+__pycache__/
+*.pyc
 /keystore.properties
 *.jks
 *.keystore

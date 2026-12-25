@@ -137,6 +137,157 @@ data class LessonArrowSpec(
 )
 
 @Serializable
+data class SquareHighlightSpec(
+    val square: String,
+    val kind: String
+)
+
+@Serializable
+data class WhatIfBranch(
+    val label: String,
+    val fromPrev: Boolean = false,
+    val movesUci: List<String> = emptyList(),
+    val commentary: String = "",
+    val arrows: List<LessonArrowSpec> = emptyList(),
+    val highlights: List<SquareHighlightSpec> = emptyList()
+)
+
+@Serializable
+data class ModelFrame(
+    val moveUci: String? = null,
+    val moveSan: String = "",
+    val headline: String = "",
+    val body: String = "",
+    val arrows: List<LessonArrowSpec> = emptyList(),
+    val highlights: List<SquareHighlightSpec> = emptyList(),
+    val whatIfs: List<WhatIfBranch> = emptyList()
+)
+
+@Serializable
+data class MistakeContrastSpec(
+    val fen: String,
+    val badMoveUci: String,
+    val badMoveSan: String,
+    val badRefutationUci: List<String> = emptyList(),
+    val badExplanation: String,
+    val goodMoveUci: String,
+    val goodMoveSan: String,
+    val goodExplanation: String,
+    val whyQuestion: String,
+    val whyOptions: List<String>,
+    val correctOptionIndex: Int,
+    val whyCorrectFeedback: String
+)
+
+@Serializable
+data class MultiMoveDrill(
+    val title: String,
+    val fen: String,
+    val prompt: String,
+    val solutionUci: List<String>,
+    val refutations: Map<String, String> = emptyMap(),
+    val successBody: String,
+    val arrows: List<LessonArrowSpec> = emptyList(),
+    val highlights: List<SquareHighlightSpec> = emptyList()
+)
+
+@Serializable
+data class SparringSpec(
+    val fen: String,
+    val goal: String,
+    val coachPlanHint: String,
+    val botElo: Int,
+    val objectiveType: String = "WIN_ADVANTAGE",
+    val minUserMoves: Int = 4,
+    val targetCp: Int = 180
+)
+
+@Serializable
+data class MasterclassPayload(
+    val startFen: String,
+    val frames: List<ModelFrame>,
+    val contrast: MistakeContrastSpec,
+    val drills: List<MultiMoveDrill>,
+    val sparring: SparringSpec,
+    val triggers: List<String>
+)
+
+@Serializable
+data class OpeningChapter(
+    val id: String,
+    val courseId: String,
+    val chapterIndex: Int,
+    val title: String,
+    val subtitle: String,
+    val side: String,
+    val startFen: String,
+    val frames: List<ModelFrame>,
+    val drills: List<MultiMoveDrill>,
+    val sparringFen: String,
+    val sparringGoal: String,
+    val sparringCoachHint: String,
+    val keyIdeas: List<String>
+)
+
+@Serializable
+data class PlacementQuestion(
+    val id: String,
+    val difficultyElo: Int,
+    val recommendedTier: Int,
+    val fen: String,
+    val prompt: String,
+    val solutionUci: List<String>,
+    val explanation: String
+)
+
+@Serializable
+data class TierExamItem(
+    val id: String,
+    val tier: Int,
+    val fen: String,
+    val prompt: String,
+    val solutionUci: List<String>,
+    val conceptReveal: String,
+    val linkedLessonId: String
+)
+
+@Serializable
+data class WoodpeckerSet(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val minRating: Int,
+    val maxRating: Int,
+    val themes: List<String>,
+    val count: Int
+)
+
+@Serializable
+data class WoodpeckerCycleRecord(
+    val setId: String,
+    val cycleNum: Int = 0,
+    val bestSeconds: Int = 0,
+    val bestAccuracy: Int = 0,
+    val completedCount: Int = 0
+)
+
+@Serializable
+data class TierExamResult(
+    val tier: Int,
+    val bestScore: Int,
+    val total: Int,
+    val passed: Boolean,
+    val completedAtMillis: Long
+)
+
+@Serializable
+data class VisionGymStats(
+    val drillType: String,
+    val bestScore: Int = 0,
+    val totalAttempts: Int = 0
+)
+
+@Serializable
 data class LessonContent(
     val id: String,
     val pillar: String,
@@ -158,7 +309,11 @@ data class LessonContent(
     val practiceSuccessBody: String,
     val playoutFen: String,
     val playoutGoal: String,
-    val playoutBotElo: Int
+    val playoutBotElo: Int,
+    val tier: Int = 0,
+    val eloBand: String = "0–600",
+    val motifTags: List<String> = emptyList(),
+    val masterclass: MasterclassPayload? = null
 )
 
 @Serializable
@@ -215,11 +370,13 @@ data class BlindSpotCandidate(
 @Serializable
 data class LessonProgressRecord(
     val lessonId: String,
-    val currentStep: Int, // 0..4 (4 = mastered)
+    val currentStep: Int, // 0..5 (5 = completed all 5 stages)
     val mastered: Boolean,
     val nextReviewEpochDay: Long = 0L,
     val easeFactor: Double = 2.5,
-    val intervalDays: Int = 1
+    val intervalDays: Int = 1,
+    val masteryLevel: Int = 0, // 0=Unseen, 1=Understood, 2=Practiced, 3=Retained, 4=Mastered
+    val recallCount: Int = 0
 )
 
 @Serializable
@@ -234,7 +391,9 @@ data class UserProfileStats(
     val openingsMasteryPct: Int = 0,
     val tacticsMasteryPct: Int = 0,
     val middlegameMasteryPct: Int = 0,
-    val endgameMasteryPct: Int = 0
+    val endgameMasteryPct: Int = 0,
+    val recommendedTier: Int = 1,
+    val diagnosticCompleted: Boolean = false
 )
 
 @Serializable

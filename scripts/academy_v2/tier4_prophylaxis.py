@@ -1,0 +1,605 @@
+"""
+Tier 4 — Attack, Prophylaxis, Dynamic Play & Practical Game Craft (1750–2050 Elo)
+10 deep 5-Stage Grandmaster Masterclasses (t4_01 .. t4_10).
+"""
+from academy_v2.common import dr, fr, make_lesson, wif
+
+PILLAR = "Tier 4 · Strategy & Game Craft"
+BAND = "1750–2050"
+
+LESSONS = [
+    make_lesson(
+        id="t4_01", tier=4, pillar=PILLAR, order_index=1,
+        title="Prophylactic Thinking (Karpov's Habit)",
+        subtitle="Ask 'What is my opponent's dream move?' and neutralize it before attacking",
+        keycap_move="h3!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["quietMove", "defensiveMove", "middlegame"],
+        drill_rating_range=(1550, 1950),
+        start_fen="r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN2/PPP1BPPP/R1BQ1RK1 w - - 0 9",
+        frames=[
+            fr(None, "", "World Champion Anatoly Karpov's Secret Weapon: Prophylaxis",
+               "Amateurs think only about their OWN plan. Grandmasters spend half their time asking: 'If it were my opponent's turn RIGHT NOW, what move would they LOVE to play?' Look at Black's c8 Bishop: Black is dying to play ...Bg4 pinning our f3 Knight!",
+               [["c8", "g4", "THREAT"]], [["g4", "WEAK_TARGET"], ["f3", "STRATEGIC_ZONE"]]),
+            fr("h2h3", "h3!", "1. h3! — Killing Black's Dream Move Before It Happens",
+               "One quiet prophylactic move (h3!) denies g4 to Black's Bishop AND creates useful back-rank luft for our King! Now Black's c8 Bishop must settle for a far more passive square like f5 or e6.",
+               [["h2", "h3", "BEST_MOVE"]], [["g4", "KEY_SQUARE"]],
+               [wif("What if White ignores prophylaxis (1. b3?)?", True, ["b2b3", "c8g4"],
+                    "Black immediately drops ...Bg4 pinning our Knight and creating uncomfortable pressure on d4!",
+                    [["c8", "g4", "MISTAKE"]], [["f3", "WEAK_TARGET"]])]),
+            fr("c8f5", "Bf5", "1... Bf5 — Black Forced Into Plan B",
+               "With g4 off the table, Black settles for Bf5. Now White calmly develops b3, Bb2, or expands with a3/Na4 — completely dictating the rhythm of the game!",
+               [["c8", "f5", "CANDIDATE"]], [["f5", "STRATEGIC_ZONE"]]),
+            fr("a2a3", "a3!", "2. a3! — Prophylaxis #2: Stopping ...Nb4 Forever!",
+               "Notice how Karpov-style chess works: Black's c6 Knight eyed b4 to harass c2 and d3 — 2. a3! shuts that down too while preparing b4! When your opponent has zero active plans left, their position cracks on its own.",
+               [["a2", "a3", "BEST_MOVE"]], [["b4", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN2/PPP1BPPP/R1BQ1RK1 w - - 0 9",
+            "bad_move_uci": "c3a4", "bad_move_san": "Na4",
+            "bad_refutation_uci": ["c8g4"],
+            "bad_explanation": "Drifting to the rim with Na4 hands Black the active ...Bg4 pin with zero resistance.",
+            "good_move_uci": "h2h3", "good_move_san": "h3!",
+            "good_explanation": "h3! cleanly prevents ...Bg4 AND gives your King safe luft before you begin your own queenside expansion.",
+            "why_question": "What single question defines Prophylactic Thinking?",
+            "why_options": [
+                "'If my opponent had a free turn right now, what is their DREAM move — and should I stop it first?'",
+                "'How can I sacrifice my Queen immediately?'",
+                "'Can I push all 8 pawns forward on move 10?'"
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Karpov! Denying your opponent's best plan first makes your own plan twice as deadly."
+        },
+        drills=[
+            dr("Drill 1: Stop Black's Pin Prophylactically",
+               "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN2/PPP1BPPP/R1BQ1RK1 w - - 0 9",
+               "Before expanding on the queenside, play the calm prophylactic move that stops ...Bg4 cold!",
+               ["h2h3"], {"a2a3": "a3 stops ...Nb4, but right now ...Bg4 pinning f3 is Black's #1 active threat — stop g4 first with h3!"},
+               "h3! Takes g4 away from Black's Bishop and builds back-rank safety simultaneously.",
+               [["h2", "h3", "BEST_MOVE"]], [["g4", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "r1bq1rk1/ppp2ppp/2n2n2/3p4/3P4/2N1PN1P/PPP1BPP1/R1BQ1RK1 b - - 0 9",
+            "goal": "Keep neutralizing Black's active breaks (...Nb4, ...Ne4) while expanding smoothly!",
+            "coach_plan_hint": "Before every move ask what Black wants next — stop ...Nb4 with a3 and claim central files!",
+            "bot_elo": 1600, "objective_type": "SOLID_PLAY", "min_user_moves": 4, "target_cp": 20,
+        },
+        triggers=[
+            "Before starting your own plan -> Ask 'What is my opponent's DREAM move right now?' -> Stop it cleanly if it costs only 1 tempo.",
+            "Useful prophylaxis improves YOUR position too (e.g., h3 stops ...Bg4 AND gives luft; a3 stops ...Nb4 AND prepares b4).",
+            "Once your opponent has zero counterplay -> Take your time and crush them without rushing!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_02", tier=4, pillar=PILLAR, order_index=2,
+        title="Opposite-Side Castling & Pawn-Storm Races",
+        subtitle="Speed beats material: throw flank pawns at the enemy King and open hooks",
+        keycap_move="g4!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["kingsideAttack", "queensideAttack", "sacrifice"],
+        drill_rating_range=(1550, 1950),
+        start_fen="r2q1rk1/ppp2ppp/2n1bn2/3p4/3P4/2N1BN2/PPP1QPPP/2KR3R w - - 0 11",
+        frames=[
+            fr(None, "", "Opposite-Side Castling = All-Out Sprint for Checkmate!",
+               "White castled queenside (c1) while Black castled kingside (g8). That changes EVERY rule of chess: your g- and h-pawns no longer shield your King, so hurl them straight at Black's castled fortress IMMEDIATELY! In opposite-side castling, ONE TEMPO is worth two pawns!",
+               [["g2", "g4", "BEST_MOVE"], ["h2", "h4", "CANDIDATE"]], [["g8", "WEAK_TARGET"], ["g7", "WEAK_TARGET"]]),
+            fr("g2g4", "g4!", "1. g4! — Launching the Pawn Storm Without Delay",
+               "White wastes ZERO moves! g4 immediately threatens g5 kicking Black's f6 defender away, followed by h4-h5 to pry open the h-file for the h1 Rook!",
+               [["g2", "g4", "BEST_MOVE"], ["g4", "g5", "THREAT"]], [["g4", "KEY_SQUARE"], ["f6", "WEAK_TARGET"]]),
+            fr("a7a6", "a6", "1... a6 — Black Starts Racing Toward c1!",
+               "Black tries to storm the queenside with ...b5-b4! Remember: DO NOT PANIC and play random defensive pawn moves on the queenside (which create 'hooks' for Black to break open faster!). Keep your storm faster!",
+               [["b7", "b5", "THREAT"]], [["c1", "STRATEGIC_ZONE"]]),
+            fr("h2h4", "h4!", "2. h4! — Backing Up g5 and Opening the h-File!",
+               "Even if Black plays ...Bxg4, White's Rook on h1 and g-file open straight toward g8! When castled on opposite wings, aim for pawn CONTACT (creating open files for your Rooks), not winning extra pawns!",
+               [["h2", "h4", "BEST_MOVE"], ["h1", "h7", "THREAT"]], [["h4", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "r2q1rk1/ppp2ppp/2n1bn2/3p4/3P4/2N1BN2/PPP1QPPP/2KR3R w - - 0 11",
+            "bad_move_uci": "c1b1", "bad_move_san": "Kb1",
+            "bad_refutation_uci": ["b7b5"],
+            "bad_explanation": "Kb1 is useful later, but spending a tempo defensively lets Black's ...b5-b4 storm reach your King first!",
+            "good_move_uci": "g2g4", "good_move_san": "g4!",
+            "good_explanation": "g4! starts tearing open Black's kingside right now — speed wins opposite-side castling races!",
+            "why_question": "In opposite-side castling battles, why should you avoid pushing pawns in front of YOUR OWN castled King unless forced?",
+            "why_options": [
+                "Pushing a3/b3 creates a 'hook' that lets the opponent's pawn storm make contact and rip open files against your King a move faster!",
+                "You are not allowed to move pawns near your own King.",
+                "Because the game automatically ends in a draw."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure GM gold! Keep your own King's pawns flat (no hooks!) while hurling the opposite wing's pawns straight at their King."
+        },
+        drills=[
+            dr("Drill 1: Launch the Kingside Storm Immediately!",
+               "r2q1rk1/ppp2ppp/2n1bn2/3p4/3P4/2N1BN2/PPP1QPPP/2KR3R w - - 0 11",
+               "Kings are castled on opposite wings! Throw your flank pawn forward immediately to kick f6 and open files!",
+               ["g2g4"], {"c1b1": "Too slow — start the kingside pawn storm right now with g4!"},
+               "g4! Launches the kingside race at full speed.",
+               [["g2", "g4", "BEST_MOVE"]], [["g4", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "r2q1rk1/1pp2ppp/p1n1bn2/3p4/3P2P1/2N1BN2/PPP1QP1P/2KR3R w - - 0 12",
+            "goal": "Push h4-g5, rip open the g- or h-file, and outrace Black's queenside counterattack!",
+            "coach_plan_hint": "Keep pushing h4 and g5 to open lines for your h1 Rook — don't waste moves touching a3/b3!",
+            "bot_elo": 1600, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 150,
+        },
+        triggers=[
+            "When Kings castle on opposite wings -> Launch your flank pawn storm IMMEDIATELY -> Speed beats material!",
+            "Keep the pawns in front of YOUR King flat -> Don't create hooks (like h6/b3) that open files for the enemy.",
+            "Remember the #1 counter to a flank storm: a timely CENTER BREAK (like ...d5! or e5!) blows up their attack!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_03", tier=4, pillar=PILLAR, order_index=3,
+        title="Same-Side Castling Attacks & Rook Lifts",
+        subtitle="Swing Rooks to the 3rd rank (Rf3–h3) and smash fianchetto shields cleanly",
+        keycap_move="Rf3!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["kingsideAttack", "sacrifice", "middlegame"],
+        drill_rating_range=(1550, 1950),
+        start_fen="r1bq1rk1/ppp1ppbp/2np1np1/8/3PP3/2N2N2/PPP2PPP/R1BQ1RK1 w - - 0 8",
+        frames=[
+            fr(None, "", "How to Attack a Castled King When YOUR King Is on the Same Wing",
+               "When both Kings castle kingside, you can't recklessly throw g4-h4 if the center is wide open! Instead, Grandmasters use three surgical weapons: (1) Lock or dominate the center first, (2) Trade off Black's fianchettoed g7 defender with Be3 + Qd2 + Bh6, (3) Swing a Rook via the 3rd rank (Rf3–h3 or Rd3–g3)!",
+               [["c1", "e3", "CANDIDATE"], ["d1", "d2", "CANDIDATE"]], [["g7", "WEAK_TARGET"], ["h6", "KEY_SQUARE"]]),
+            fr("h2h3", "h3", "1. h3 — Securing e3 Against ...Ng4 Before Building the Battery",
+               "Notice the subtle GM precision: before playing Be3 and Qd2 to swap off Black's precious g7 Bishop, White plays h3 so ...Ng4 can never harass our e3 Bishop!",
+               [["h2", "h3", "BEST_MOVE"]], [["g4", "KEY_SQUARE"]]),
+            fr("e7e5", "e5", "1... e5 — Black Fights Back in the Center",
+               "Black strikes the center. White now locks the center with 2. d5! (or keeps tension) — and once the center is locked, a same-side attack becomes completely safe!",
+               [["d4", "d5", "BEST_MOVE"]], [["d5", "KEY_SQUARE"]]),
+            fr("d4d5", "d5!", "2. d5! — Locking the Center to Free Your Wings!",
+               "Golden rule of same-side attacks: a wing attack ONLY succeeds when the center is CLOSED or firmly under your control! Once d5 slams the center shut, White can freely expand on either wing.",
+               [["d4", "d5", "BEST_MOVE"]], [["d5", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "r1bq1rk1/ppp2pbp/2np1np1/4p3/3PP3/2N2N1P/PPP2PP1/R1BQ1RK1 w - - 0 9",
+            "bad_move_uci": "g2g4", "bad_move_san": "g4??",
+            "bad_refutation_uci": ["e5d4"],
+            "bad_explanation": "Pushing g4 while the center is still OPEN exposes your own King on g1 while Black rips open the center with ...exd4!",
+            "good_move_uci": "d4d5", "good_move_san": "d5!",
+            "good_explanation": "d5! closes the center with tempo on the c6 Knight — ONLY when the center is locked can your wing play thrive safely!",
+            "why_question": "What precondition MUST be met before launching a wing attack when both Kings are castled on the same side?",
+            "why_options": [
+                "The center must be CLOSED or firmly controlled so your opponent cannot blow up your King via a central counter-strike!",
+                "You must trade off your Queen first.",
+                "You must move your King to h1 first."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Classic Steinitz & Kasparov! Control or lock the center FIRST, then swing Rooks and pieces to the wing."
+        },
+        drills=[
+            dr("Drill 1: Lock the Center With Tempo Before Wing Play!",
+               "r1bq1rk1/ppp2pbp/2np1np1/4p3/3PP3/2N2N1P/PPP2PP1/R1BQ1RK1 w - - 0 9",
+               "Black just pushed ...e5! Close the center with tempo on Black's c6 Knight before starting wing play.",
+               ["d4d5"], {"g2g4": "Never push g4 with an open center! Close the center with d5! first."},
+               "d5! Locks the center, kicks Black's c6 Knight, and guarantees safe wing operations.",
+               [["d4", "d5", "BEST_MOVE"]], [["d5", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "r1bq1rk1/ppp2pbp/3p1np1/3Pp3/4P3/2N2N1P/PPP2PP1/R1BQ1RK1 b - - 1 9",
+            "goal": "As Black in the closed King's Indian center, play ...Ne8 and prepare the classic ...f5 kingside counterattack!",
+            "coach_plan_hint": "Since the center is locked, relocate your Knight (...Nh5 or ...Ne8) and strike with ...f5!",
+            "bot_elo": 1600, "objective_type": "SOLID_PLAY", "min_user_moves": 4, "target_cp": -60,
+        },
+        triggers=[
+            "Before a same-side wing attack -> Check the CENTER -> Close it or lock it down first!",
+            "Against a fianchettoed King (g6-Bg7) -> Trade the dragon Bishop with Be3+Qd2+Bh6 -> Dark squares collapse!",
+            "When f4/f5 opens the 3rd rank -> Swing your Rook via Rf3–h3 or Rd3–g3 to add overwhelming force!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_04", tier=4, pillar=PILLAR, order_index=4,
+        title="Active Defense, Counterplay & Holding Worse Positions",
+        subtitle="Stay resilient under pressure — fight for counterplay instead of collapsing passively",
+        keycap_move="Re8!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["defensiveMove", "endgame"],
+        drill_rating_range=(1550, 1950),
+        start_fen="4r1k1/pp3ppp/8/2p5/8/5N2/PP3PPP/3R2K1 b - - 0 24",
+        frames=[
+            fr(None, "", "Why Grandmasters Save Half-Points From 'Lost' Positions",
+               "When amateurs get a worse position, they panic, tuck every piece onto the back rank, and die slowly. Grandmasters do the OPPOSITE: (1) Stay ACTIVE (keep Rooks attacking, never passive!), (2) Create counter-threats so the opponent cannot attack for free, (3) Make the opponent prove every move!",
+               [["e8", "e2", "BEST_MOVE"]], [["e2", "KEY_SQUARE"], ["b2", "WEAK_TARGET"]]),
+            fr("e8e2", "Re2!", "1... Re2! — Invading the 2nd Rank Instead of Retreating Passively",
+               "Instead of hiding on f8 (which hands White the entire d-file and 7th rank with Rd7!), Black immediately invades the 2nd rank, attacking b2 and forcing White onto the defensive!",
+               [["e8", "e2", "BEST_MOVE"], ["e2", "b2", "THREAT"]], [["b2", "WEAK_TARGET"]]),
+            fr("d1b1", "Rb1", "2. Rb1 — White's Rook Is Now Tied Down Passively!",
+               "Look at the huge psychological and practical flip: White's Rook was about to dominate the 7th rank — now it's reduced to babysitting b2 while Black pushes ...c4-c3 or activates the King!",
+               [["d1", "b1", "CANDIDATE"]], [["b1", "WEAK_TARGET"]]),
+            fr("g8f8", "Kf8", "2... Kf8 — Activating the King While White Stays Tied Down!",
+               "That is Active Defense in action: keep your Rook aggressive on the 2nd rank, bring your King into play, and force the opponent to work twice as hard!",
+               [["g8", "f8", "BEST_MOVE"]], [["f8", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "4r1k1/pp3ppp/8/2p5/8/5N2/PP3PPP/3R2K1 b - - 0 24",
+            "bad_move_uci": "e8f8", "bad_move_san": "Kf8?",
+            "bad_refutation_uci": ["d1d7"],
+            "bad_explanation": "Passively retreating ...Rf8? hands White the entire d-file and 7th rank (Rd7!) with zero resistance!",
+            "good_move_uci": "e8e2", "good_move_san": "Re2!",
+            "good_explanation": "Re2! activates Black's Rook onto the 2nd rank immediately, attacking b2 and creating real practical counterplay!",
+            "why_question": "When you are down a pawn or under heavy pressure, what is the golden rule of Active Defense?",
+            "why_options": [
+                "Keep your pieces ACTIVE and create counter-threats (attacking enemy pawns or files) — passive defense loses slowly every time!",
+                "Tuck every piece on the 8th rank and pray your opponent stalemates.",
+                "Trade off all remaining pieces as fast as possible when down material."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure resilience! Active counterplay forces opponents to make mistakes and saves dozens of rating points."
+        },
+        drills=[
+            dr("Drill 1: Fight Back With Active Rook Counterplay!",
+               "4r1k1/pp3ppp/8/2p5/8/5N2/PP3PPP/3R2K1 b - - 0 24",
+               "Don't defend passively! Invade White's 2nd rank immediately to attack b2 and seize counterplay.",
+               ["e8e2"], {"e8f8": "Retreating passively allows Rd7! Activate your Rook on e2 immediately!"},
+               "Re2! Hits b2, activates your Rook, and forces White onto the defensive.",
+               [["e8", "e2", "BEST_MOVE"]], [["e2", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "6k1/pp3ppp/8/2p5/8/5N2/PP2rPPP/3R2K1 w - - 1 25",
+            "goal": "Hold active counterplay as White by defending b2 actively (Rd2 or Rb1) rather than letting Black harvest pawns!",
+            "coach_plan_hint": "Challenge the 2nd rank immediately with Rd2 or Rd8+ back-rank counter-threats!",
+            "bot_elo": 1600, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 150,
+        },
+        triggers=[
+            "When under attack -> Ask 'Can I counterattack their center or weak pawn instead of retreating passively?'",
+            "When down a pawn in a Rook ending -> Keep your Rook ACTIVE behind pawns or on the 2nd/7th rank -> Active Rooks draw a pawn down!",
+            "Never resign mentally after one mistake -> Make your opponent PROVE the win against stubborn, active resistance."
+        ],
+    ),
+
+    make_lesson(
+        id="t4_05", tier=4, pillar=PILLAR, order_index=5,
+        title="Positional Exchange Sacrifices",
+        subtitle="Give up Rook for Minor Piece + Pawn to own an entire color complex forever",
+        keycap_move="Rxc3!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["sacrifice", "middlegame", "advantage"],
+        drill_rating_range=(1600, 2000),
+        start_fen="2r2rk1/pp2bppp/3ppn2/q7/3NP3/2N1BP2/PPP1Q1PP/2KR1B1R b - - 0 12",
+        frames=[
+            fr(None, "", "Tigran Petrosian's Signature Move: The Positional Exchange Sacrifice!",
+               "Beginners think Rook = 5, Knight = 3, so trading Rook for Knight is ALWAYS bad. Grandmasters know better! In the Sicilian, sacrificing ...Rxc3! (giving Rook for Knight + pawn) shatters White's castled King shield, destroys White's pawn structure, and hands Black dark-square domination for the whole game!",
+               [["c8", "c3", "BEST_MOVE"]], [["c3", "KEY_SQUARE"], ["c1", "WEAK_TARGET"]]),
+            fr("c8c3", "Rxc3!", "1... Rxc3! — Destroying the King's Fortress and Pawn Structure",
+               "Look at what Black gets for just 2 points of 'paper' material: (1) White's queenside pawns shatter into weak islands (a2, c3, c2), (2) Black's Queen storms into a2/a3, (3) White's Rooks have ZERO open files to fight back!",
+               [["c8", "c3", "BEST_MOVE"]], [["c3", "WEAK_TARGET"], ["a2", "WEAK_TARGET"]]),
+            fr("b2c3", "bxc3", "1... bxc3 — White's King Is Now Naked on c1!",
+               "After bxc3, Black snatches a2 or plays ...Rc8 targeting c3, while White's dark squares are swiss cheese! Remember: a positional exchange sacrifice works when (1) You gain a pawn + permanent color-complex grip, AND (2) Enemy Rooks have NO open files!",
+               [["a5", "a2", "THREAT"]], [["c1", "WEAK_TARGET"], ["c3", "WEAK_TARGET"]]),
+            fr("a5a2", "Qxa2", "2... Qxa2 — One Pawn Back + Crushing Attack on c1!",
+               "Black already won back a pawn, threatens ...Rc8 and ...Qa1+, and White's extra 'exchange' is completely paralyzed. Value pieces by their REAL activity on the board, not just static point counts!",
+               [["a5", "a2", "BEST_MOVE"]], [["a2", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "2r2rk1/pp2bppp/3ppn2/q7/3NP3/2N1BP2/PPP1Q1PP/2KR1B1R b - - 0 12",
+            "bad_move_uci": "a5c7", "bad_move_san": "Qc7",
+            "bad_refutation_uci": ["g2g4"],
+            "bad_explanation": "Pulling the Queen passively back to c7 hands White a free g4-g5 kingside storm while White's King stays totally safe!",
+            "good_move_uci": "c8c3", "good_move_san": "Rxc3!",
+            "good_explanation": "Rxc3! shatters White's castled King shelter and creates an immediate winning attack on a2 and c3!",
+            "why_question": "When is a Positional Exchange Sacrifice (giving Rook for Minor Piece + Pawn) truly strong?",
+            "why_options": [
+                "When it shatters the opponent's King/pawn structure, hands you an unshakeable outpost/color complex, and leaves their Rooks with no open files!",
+                "Whenever you want to finish the game in under 5 minutes.",
+                "In completely open positions where enemy Rooks control 4 open files."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Exact! Deny the opponent's Rooks open files while dominating a color complex or exposed King."
+        },
+        drills=[
+            dr("Drill 1: Unleash the Sicilian ...Rxc3! Exchange Sacrifice",
+               "2r2rk1/pp2bppp/3ppn2/q7/3NP3/2N1BP2/PPP1Q1PP/2KR1B1R b - - 0 12",
+               "Shatter White's queenside King shelter with the classic Sicilian exchange sacrifice, then capture on a2!",
+               ["c8c3", "b2c3", "a5a2"],
+               {"a5c7": "Retreating gives White a free attack — smash c3 with ...Rxc3!"},
+               "1... Rxc3! 2. bxc3 Qxa2! — White's King is ripped wide open and Black dominates every dark square!",
+               [["c8", "c3", "BEST_MOVE"]], [["c3", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "5rk1/pp2bppp/3ppn2/8/3NP3/2P1BP2/q1P1Q1PP/2KR1B1R b - - 0 14",
+            "goal": "Press your exchange-sacrifice attack against White's exposed King with ...Rc8 and ...d5!",
+            "coach_plan_hint": "Bring your second Rook to c8 targeting c3, and keep White's King pinned down!",
+            "bot_elo": 1650, "objective_type": "SOLID_PLAY", "min_user_moves": 4, "target_cp": -40,
+        },
+        triggers=[
+            "In Sicilian opposite-side castling -> Always check ...Rxc3! -> Shattering the castled King shield beats 2 paper points.",
+            "When evaluating an exchange sac -> Ask 'Do their Rooks have open files?' -> Closed files = paralyzed Rooks!",
+            "A dominant Bishop/Knight + pawn + eternal dark-square grip frequently outplays a passive Rook."
+        ],
+    ),
+
+    make_lesson(
+        id="t4_06", tier=4, pillar=PILLAR, order_index=6,
+        title="Initiative, Tempo & Dynamic Compensation",
+        subtitle="Understand when piece activity outweighs a pawn — and when to cash in",
+        keycap_move="d4!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["opening", "sacrifice", "kingsideAttack"],
+        drill_rating_range=(1550, 1950),
+        start_fen="r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5",
+        frames=[
+            fr(None, "", "Why Gambits & Initiative Work: Time Is a Weapon!",
+               "Initiative means YOU are making the threats and your opponent is forced to react move after move. A pawn is STATIC (it stays forever), while Initiative is DYNAMIC (it evaporates if you play ONE slow move!). Watch how seizing tempo turns a single pawn into a crushing attack.",
+               [["d2", "d4", "BEST_MOVE"]], [["d4", "KEY_SQUARE"], ["c5", "WEAK_TARGET"]]),
+            fr("d2d4", "d4!", "1. d4! — Seizing the Center With Tempo on c5",
+               "White strikes the center immediately while attacking Black's c5 Bishop. Notice that Black doesn't get a single breath to castle — Black MUST react to d4!",
+               [["d2", "d4", "BEST_MOVE"]], [["d4", "KEY_SQUARE"]]),
+            fr("e5d4", "exd4", "1... exd4 — Opening the e-File While Black Is Uncastled",
+               "Black captures, and now White can recapture c3xd4 OR even sacrifice a pawn with e5/O-O to keep every piece flying forward with tempo!",
+               [["c3", "d4", "BEST_MOVE"]], [["d4", "KEY_SQUARE"]]),
+            fr("c3d4", "cxd4!", "2. cxd4! — A Towering Central Pair + Tempo on c5!",
+               "White builds a massive d4-e4 pawn center while STILL hitting Black's Bishop! Notice the dynamic rule: when you have the initiative, keep making forcing threats — NEVER let the opponent consolidate and trade pieces!",
+               [["c3", "d4", "BEST_MOVE"], ["d4", "c5", "THREAT"]], [["d4", "KEY_SQUARE"], ["e4", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5",
+            "bad_move_uci": "d2d3", "bad_move_san": "d3",
+            "bad_refutation_uci": ["d7d6"],
+            "bad_explanation": "Playing passively with d3 after already spending a move on c3 gives up the central punch and hands Black easy equality.",
+            "good_move_uci": "d2d4", "good_move_san": "d4!",
+            "good_explanation": "d4! justifies c3 immediately, attacking c5 with tempo and grabbing the central initiative!",
+            "why_question": "Why must you play energetically when you have a dynamic Initiative (lead in development or sacrificed pawn)?",
+            "why_options": [
+                "Because Initiative is TEMPORARY — one slow move lets the opponent catch up in development, trade pieces, and keep their extra material!",
+                "Because Initiative automatically turns into checkmate even if you shuffle your King.",
+                "Because FIDE rules forbid quiet moves during an attack."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Kasparov! Dynamic advantages expire quickly — strike while ahead in development, or cash in into a permanent static advantage!"
+        },
+        drills=[
+            dr("Drill 1: Keep the Central Initiative Rolling!",
+               "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2P2N2/PP1P1PPP/RNBQK2R w KQkq - 0 5",
+               "You played c3 to support a central break — launch it right now with tempo on c5!",
+               ["d2d4"], {"e1g1": "Castling is fine, but d4! immediately claims the center with tempo!"},
+               "d4! Seizes the initiative immediately while forcing Black to react.",
+               [["d2", "d4", "BEST_MOVE"]], [["d4", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "r1bqk2r/pppp1ppp/2n2n2/8/1bBPP3/5N2/PP3PPP/RNBQK2R w KQkq - 1 6",
+            "goal": "Keep your initiative roaring after ...Bb4+ — block with Nc3 or Bd2 and attack Black's center!",
+            "coach_plan_hint": "Block actively with Bd2 or Nc3, castle fast, and never let Black consolidate comfortably!",
+            "bot_elo": 1600, "objective_type": "SOLID_PLAY", "min_user_moves": 4, "target_cp": 40,
+        },
+        triggers=[
+            "Dynamic advantage (lead in development/initiative) -> Play fast, open lines, keep Queens on, and create threats every turn!",
+            "When your attack reaches peak force -> Look for the moment to 'cash in' into a permanent material or structural win.",
+            "Playing AGAINST a gambit -> Give back the extra pawn willingly if it lets you castle and kill their initiative!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_07", tier=4, pillar=PILLAR, order_index=7,
+        title="Kotov/Yusupov Calculation: Candidate Moves & Quiet Moves",
+        subtitle="Eliminate guesswork and spot silent killer moves hidden inside combinations",
+        keycap_move="Qe6!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["quietMove", "long", "crushing"],
+        drill_rating_range=(1600, 2000),
+        start_fen="3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
+        frames=[
+            fr(None, "", "Why Strong Players Don't Jump Randomly Between Variations",
+               "GM Alexander Kotov & Artur Yusupov taught one calculation discipline that prevents mental fatigue: (1) List ALL Candidate Moves FIRST (usually 2–4 moves — including QUIET moves that create unstoppable threats!), (2) Calculate each branch ONCE cleanly without jumping back and forth, (3) Check the opponent's BEST defense, not their weakest!",
+               [["b2", "b8", "BEST_MOVE"], ["e1", "e8", "MISTAKE"]], [["b8", "KEY_SQUARE"], ["e8", "WEAK_TARGET"]]),
+            fr("b2b8", "Qb8!", "1. Qb8! — A Quiet Move That Is More Forcing Than Any Check!",
+               "Notice Qb8! gives ZERO check and captures ZERO pieces — yet it is 100% forcing because it threatens BOTH Qxb8/Rxd8 and Re8# simultaneously! Club players miss quiet moves because they only look at checks!",
+               [["b2", "b8", "BEST_MOVE"]], [["b8", "KEY_SQUARE"]]),
+            fr("d8b8", "Rxb8", "1... Rxb8 — Always Calculate the Opponent's Toughest Reply",
+               "Never stop calculating when a move 'looks good' — test every defensive try (...Rxb8, ...Kf8, ...Rf8) all the way to the finish!",
+               [["e1", "e8", "BEST_MOVE"]], [["e8", "WEAK_TARGET"]]),
+            fr("e1e8", "Re8#", "2. Re8# — Verified Cleanly From Start to Finish!",
+               "The Kotov/Yusupov secret: once you add QUIET THREAT moves to your candidate list alongside Checks & Captures, your tactical vision jumps 300 points overnight.",
+               [["e1", "e8", "BEST_MOVE"]], [["g8", "WEAK_TARGET"]]),
+        ],
+        contrast={
+            "fen": "5rk1/5ppp/8/8/8/5Q2/5PPP/4R1K1 w - - 0 1",
+            "bad_move_uci": "e1e8", "bad_move_san": "Re8?",
+            "bad_refutation_uci": ["f8e8"],
+            "bad_explanation": "Impulsive Re8?? blunders the entire Rook to Rxe8 because you jumped into a move without checking Black's legal replies!",
+            "good_move_uci": "f3a8", "good_move_san": "Qa8!",
+            "good_explanation": "Quiet Qa8! pins Black's f8 Rook cleanly and sets up devastating back-rank pressure without hanging a piece!",
+            "why_question": "What is the #1 reason 1500-Elo players miss brilliant tactical solutions?",
+            "why_options": [
+                "They only scan checks and captures, forgetting to include a QUIET MOVE (like Qb8! or Qa8!) in their candidate list.",
+                "They calculate too slowly on move 1.",
+                "Because quiet moves are never forcing."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Bingo! A quiet move creating an unstoppable double threat or mate net is often the deadliest move on the board."
+        },
+        drills=[
+            dr("Drill 1: Find the Quiet Back-Rank Killer!",
+               "3r2k1/5ppp/8/8/8/8/1Q3PPP/4R1K1 w - - 0 1",
+               "Checks don't work here! Find the silent, non-checking Queen move that wins immediately.",
+               ["b2b8", "d8b8", "e1e8"],
+               {"e1e8": "Re8+ fails to Rxe8! Look for a QUIET move that overloads d8."},
+               "Qb8! A silent killer move — Black is completely paralyzed.",
+               [["b2", "b8", "BEST_MOVE"]], [["b8", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "4r1k1/5ppp/8/8/8/5Q2/5PPP/4R1K1 w - - 0 1",
+            "goal": "Calculate candidate moves cleanly (Rxe8+, Qa8) to convert your extra Queen cleanly!",
+            "coach_plan_hint": "Check Rxe8# — wait, e8 is defended only by... nothing! Always scan checks AND quiet moves!",
+            "bot_elo": 1650, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 3, "target_cp": 500,
+        },
+        triggers=[
+            "In critical positions -> Name 2–4 Candidate Moves BEFORE calculating -> Always include at least 1 quiet threat move!",
+            "Calculate each candidate branch ONCE cleanly -> Never jump back and forth in confusion (avoid Kotov's syndrome).",
+            "At the end of EVERY variation -> Check your opponent's best sneaky defense or counter-check!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_08", tier=4, pillar=PILLAR, order_index=8,
+        title="The Two-Weaknesses Principle & Space Squeeze",
+        subtitle="One weakness can be defended forever — stretch the opponent across BOTH wings",
+        keycap_move="g4!", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["endgame", "advantage", "middlegame"],
+        drill_rating_range=(1600, 2000),
+        start_fen="4k3/1p3ppp/p7/3P4/2P5/8/5PPP/4K3 w - - 0 35",
+        frames=[
+            fr(None, "", "Why One Advantage Often Ends in a Draw — Until You Open a SECOND Front!",
+               "Even if you have a protected passed pawn (like White's d5 pawn here!), your opponent can park their King in front of it and hold on stubbornly. How do Grandmasters crack a fortress? Create a SECOND WEAKNESS on the OPPOSITE wing! The defender cannot guard both wings at once!",
+               [["e1", "e2", "BEST_MOVE"]], [["d5", "KEY_SQUARE"], ["g7", "WEAK_TARGET"]]),
+            fr("e1e2", "Ke2", "1. Ke2 — Tie Black to d5 While Your King Activates",
+               "Black's King MUST stay close to the d5 passed pawn, or White pushes d6-d7-d8=Q. That binds Black's King to the queenside/center!",
+               [["e1", "e2", "BEST_MOVE"]], [["d5", "KEY_SQUARE"]]),
+            fr("e8d7", "Kd7", "1... Kd7 — Black Blockades the First Weakness",
+               "Black does the right thing and stops d6. Now DO NOT just shuffle around d5! Open a second front on the KINGSIDE (or march your King in via e3-d4-c5) to stretch Black past their breaking point!",
+               [["e2", "d3", "BEST_MOVE"]], [["d7", "STRATEGIC_ZONE"]]),
+            fr("e2d3", "Kd3", "2. Kd3 — Preparing c5 & Kingside Expansion!",
+               "Notice the classic Two-Weaknesses rhythm: tie the defender to Weakness #1 (d5), then open Weakness #2 on the opposite wing (f4-g4-h4 or queenside invasion) so their pieces run out of squares!",
+               [["e2", "d3", "BEST_MOVE"], ["c4", "c5", "CANDIDATE"]], [["c5", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "8/1p3k2/p7/3P4/2P5/8/6PP/5K2 w - - 0 35",
+            "bad_move_uci": "d5d6", "bad_move_san": "d6?",
+            "bad_refutation_uci": ["f7e6"],
+            "bad_explanation": "Pushing d6 prematurely cuts the pawn off from its c4 protector and lets Black's King round it up with ...Ke6-d6!",
+            "good_move_uci": "f1e2", "good_move_san": "Ke2!",
+            "good_explanation": "Ke2! keeps the protected passed pawn intact (tying Black's King down!) while activating your King to attack on BOTH wings!",
+            "why_question": "Why is the Principle of Two Weaknesses essential for winning positional endgames?",
+            "why_options": [
+                "A defender can usually guard ONE weakness passively, but stretching them across TWO wings overloads their King/Rooks until one collapses!",
+                "Because you need two passed pawns to checkmate.",
+                "Because you should always weaken your own pawns on both wings."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Pure Magnus Carlsen endgame squeeze! Fix Weakness #1, then open Weakness #2 on the far side."
+        },
+        drills=[
+            dr("Drill 1: Keep the Protected Passer Intact & Activate Your King!",
+               "8/1p3k2/p7/3P4/2P5/8/6PP/5K2 w - - 0 35",
+               "Don't push d6 prematurely! Activate your King to the center while Black's King is tied to your protected passer.",
+               ["f1e2"], {"d5d6": "d6 breaks the c4 protection and lets ...Ke6 win the pawn! Activate your King first!"},
+               "Ke2! Brings your King into battle while Black stays chained to the d5 passer.",
+               [["f1", "e2", "BEST_MOVE"]], [["e2", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "8/1p3k2/p7/3P4/2P5/8/4K1PP/8 b - - 1 35",
+            "goal": "Use your protected passed d5 pawn to tie Black down while your King raids the other wing!",
+            "coach_plan_hint": "Keep d5 protected by c4, march your King toward e4-d4 or f4-g5, and create a second passed pawn!",
+            "bot_elo": 1600, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 4, "target_cp": 250,
+        },
+        triggers=[
+            "When the opponent comfortably defends your #1 weakness -> DO NOT trade into a draw -> Create a SECOND weakness on the other wing!",
+            "Protect your passed pawn first -> Use it as a decoy to freeze the enemy King while your King raids elsewhere.",
+            "In space-advantage positions -> Take your time ('Do not hurry!') -> Improve every piece before opening the second front."
+        ],
+    ),
+
+    make_lesson(
+        id="t4_09", tier=4, pillar=PILLAR, order_index=9,
+        title="Practical Game Craft: Time Management & Anti-Tilt",
+        subtitle="Master critical-moment thinking, surviving time trouble, and resetting after a blunder",
+        keycap_move="O-O", estimated_minutes=14, xp_reward=70, elo_band=BAND,
+        motif_tags=["defensiveMove", "advantage", "middlegame"],
+        drill_rating_range=(1500, 1900),
+        start_fen="r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+        frames=[
+            fr(None, "", "Why Players Lose 300 Elo to Their Own Clock & Emotions",
+               "Chess isn't just engine moves — it's human decision-making under pressure! Three habits instantly make you 200 Elo tougher in real games: (1) Spend 80% of your clock on CRITICAL MOMENTS (pawn tension, tactical clashes, transitions) — play routine recaptures fast, (2) Never play 'Revenge Chess' after a blunder, (3) When low on time, simplify or make safe improving moves!",
+               [["c1", "g5", "CANDIDATE"], ["c1", "e3", "CANDIDATE"]], [["d4", "STRATEGIC_ZONE"], ["e5", "STRATEGIC_ZONE"]]),
+            fr("c1e3", "Be3", "1. Be3 — Recognizing a Routine Improving Move vs. a Critical Moment",
+               "Here nothing is forcing yet: challenging Black's active c5 Bishop with Be3 is clean, practical, and takes 10 seconds on your clock — saving minutes for the sharp middlegame battle ahead!",
+               [["c1", "e3", "BEST_MOVE"]], [["e3", "KEY_SQUARE"]]),
+            fr("c5e3", "Bxe3", "1... Bxe3 — Instant Forced Recapture = Zero Clock Burn!",
+               "Don't burn 2 minutes debating an obvious recapture like fxe3! Recapture cleanly (opening the f-file for your Rook!), and save your deep focus for the critical break!",
+               [["f2", "e3", "BEST_MOVE"]], [["f1", "KEY_SQUARE"]]),
+            fr("f2e3", "fxe3", "2. fxe3 — The Anti-Tilt Reset Protocol",
+               "What if you DO blunder a pawn in a real game? Take one deep breath, accept the new board as a BRAND-NEW PUZZLE ('How do I make life hardest from THIS exact position?'), and fight actively! Half of all club opponents blunder back when you refuse to tilt!",
+               [["f1", "f7", "CANDIDATE"]], [["e3", "KEY_SQUARE"], ["f1", "KEY_SQUARE"]]),
+        ],
+        contrast={
+            "fen": "r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2NPbN2/PPP2PPP/R1BQ1RK1 w - - 0 8",
+            "bad_move_uci": "g1h1", "bad_move_san": "Kh1??",
+            "bad_refutation_uci": ["e3c1"],
+            "bad_explanation": "Moving your King in panic drops a full Bishop on c1 (or leaves Black up a piece)! Never play impulsive hope-chess moves.",
+            "good_move_uci": "f2e3", "good_move_san": "fxe3!",
+            "good_explanation": "fxe3 recaptures cleanly, reinforces d4, and opens the f-file for White's f1 Rook!",
+            "why_question": "You just blundered a pawn on move 16 of a rapid game. What is the Grandmaster 'Anti-Tilt' response?",
+            "why_options": [
+                "Take one breath, erase the past move mentally, and treat the current board as a fresh active-defense puzzle — refuse to collapse!",
+                "Start moving in 1 second out of frustration and sacrifice two more pieces.",
+                "Resign immediately even though Queens and Rooks are still on the board."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Champion mentality! Staying calm after a mistake wins back more rating points than any opening trap."
+        },
+        drills=[
+            dr("Drill 1: Calm Recapture Opening the f-File",
+               "r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2NPbN2/PPP2PPP/R1BQ1RK1 w - - 0 8",
+               "Recapture cleanly to fortify your center AND unlock the f-file for your f1 Rook!",
+               ["f2e3"], {"g1h1": "Don't leave the e3 Bishop alive — recapture cleanly with fxe3!"},
+               "fxe3! Reinforces d4 and opens the f-file for your Rook.",
+               [["f2", "e3", "BEST_MOVE"]], [["e3", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "r1bq1rk1/ppp2ppp/2np1n2/4p3/2B1P3/2NPPN2/PPP3PP/R1BQ1RK1 b - - 0 8",
+            "goal": "Practice disciplined decision-making: scan threats first, play calm improving moves, and leave zero blunders!",
+            "coach_plan_hint": "Develop ...Be6 or ...Na5 cleanly — focus on steady piece harmony and zero rushed mistakes.",
+            "bot_elo": 1600, "objective_type": "SOLID_PLAY", "min_user_moves": 4, "target_cp": -60,
+        },
+        triggers=[
+            "Spend time on CRITICAL moments (pawn tension, tactical clashes) -> Play forced recaptures fast -> Never flag in a won game!",
+            "After a blunder -> Breathe once, forget the error, and ask 'What is the toughest practical move HERE?' -> Zero tilt!",
+            "Never resign in a complex middlegame below 2000 Elo -> Keep fighting actively and test your opponent's conversion!"
+        ],
+    ),
+
+    make_lesson(
+        id="t4_10", tier=4, pillar=PILLAR, order_index=10,
+        title="Liquidation: Transitioning Into a Winning Endgame",
+        subtitle="Spot the exact moment to trade every piece into a mathematically won pawn ending",
+        keycap_move="Rxd8+", estimated_minutes=16, xp_reward=75, elo_band=BAND,
+        motif_tags=["endgame", "pawnEndgame", "crushing"],
+        drill_rating_range=(1600, 2000),
+        start_fen="3r2k1/5ppp/p7/1p6/P7/8/5PPP/3R2K1 w - - 0 30",
+        frames=[
+            fr(None, "", "Capablanca's Superpower: Know BEFORE You Trade Whether the Pawn Ending Wins!",
+               "The single biggest mistake strong club players make is trading into a pawn endgame WITHOUT calculating it to the end! Conversely, spotting a 100% winning liquidation ends complicated games on the spot with ZERO risk!",
+               [["d1", "d8", "CANDIDATE"], ["a4", "b5", "CANDIDATE"]], [["a6", "WEAK_TARGET"], ["b5", "WEAK_TARGET"]]),
+            fr("a4b5", "axb5", "1. axb5 — Creating an Outside Passed Pawn Before Simplifying!",
+               "Watch the sequence: if White traded Rooks FIRST (1. Rxd8+?), Black's King recaptures toward the queenside! Wait — here 1. axb5 axb5 2. Rxd8# IS CHECKMATE on the back rank! Even better: always check tactical liquidation first!",
+               [["a4", "b5", "BEST_MOVE"]], [["b5", "KEY_SQUARE"]]),
+            fr("a6b5", "axb5", "1... axb5 — And Now 2. Rxd8# Ends the Game!",
+               "When calculating ANY liquidation (trading Queens or Rooks), check three things first: (1) Back-rank mates, (2) Who gets the outside passed pawn, (3) Whose King is closer to the remaining pawns!",
+               [["d1", "d8", "BEST_MOVE"]], [["d8", "WEAK_TARGET"]]),
+            fr("d1d8", "Rxd8#", "2. Rxd8# — Calculated Liquidation Beats Guesswork Every Time!",
+               "Before swapping off the last pair of Rooks or minor pieces, calculate the resulting King-and-Pawn ending 100% concretely — because once the pieces leave, there is no going back!",
+               [["d1", "d8", "BEST_MOVE"]], [["g8", "WEAK_TARGET"]]),
+        ],
+        contrast={
+            "fen": "4k3/ppp2ppp/8/8/4P3/5N2/PPP2PPP/4K3 w - - 0 25",
+            "bad_move_uci": "e4e5", "bad_move_san": "e5",
+            "bad_refutation_uci": ["e8e7"],
+            "bad_explanation": "Pushing e5 without activating your King first lets Black bring their King into the center easily.",
+            "good_move_uci": "e1d2", "good_move_san": "Kd2!",
+            "good_explanation": "Activating your King toward the center turns your extra piece into an effortless conversion!",
+            "why_question": "Before trading off the last pair of Rooks into a pure King-and-Pawn endgame, what MUST you do?",
+            "why_options": [
+                "Calculate the exact resulting pawn race, opposition, and King activity — pawn endings are pure math (won or drawn) with zero second chances!",
+                "Trade Rooks automatically whenever offered.",
+                "Avoid pawn endgames even when up 3 pawns."
+            ],
+            "correct_option_index": 0,
+            "why_correct_feedback": "Exact! Pure pawn endings are concrete math — calculate first, then liquidate cleanly into a 100% win."
+        },
+        drills=[
+            dr("Drill 1: Liquidate Cleanly Into Victory!",
+               "3r2k1/5ppp/p7/1p6/P7/8/5PPP/3R2K1 w - - 0 30",
+               "Wait — spot the immediate back-rank strike before anything else: Rxd8# wins right away!",
+               ["d1d8"], {"a4b5": "Look at Black's back rank first — Rxd8# is checkmate in one!"},
+               "Rxd8#! Always verify forcing liquidation before playing quiet pawn trades!",
+               [["d1", "d8", "BEST_MOVE"]], [["d8", "KEY_SQUARE"]]),
+        ],
+        sparring={
+            "fen": "3r2k1/5ppp/p7/1p6/P7/5N2/5PPP/3R2K1 w - - 0 30",
+            "goal": "Liquidate Rooks cleanly and convert your extra Knight with zero counterplay!",
+            "coach_plan_hint": "Look for Rxd8+ (or Kf1 + Rxd8+) to simplify into an effortless winning endgame!",
+            "bot_elo": 1650, "objective_type": "WIN_ADVANTAGE", "min_user_moves": 3, "target_cp": 400,
+        },
+        triggers=[
+            "Before trading the last Rooks/Queens -> Calculate the resulting Pawn Ending concretely -> Pure math!",
+            "When up an outside passed pawn -> Liquidating pieces usually converts your advantage into an instant win.",
+            "When down a pawn -> Keep pieces ON the board unless you calculated a concrete theoretical draw!"
+        ],
+    ),
+]

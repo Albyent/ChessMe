@@ -85,7 +85,10 @@ class UserJournalRepository(context: Context) {
 
     fun getLessonProgressMap(): Map<String, LessonProgressRecord> {
         val map = LinkedHashMap<String, LessonProgressRecord>()
-        helper.readableDatabase.rawQuery("SELECT lesson_id, current_step, mastered, next_review_day, ease_factor, interval_days FROM lesson_progress", null).use { c ->
+        helper.readableDatabase.rawQuery(
+            "SELECT lesson_id, current_step, mastered, next_review_day, ease_factor, interval_days, mastery_level, recall_count FROM lesson_progress",
+            null
+        ).use { c ->
             while (c.moveToNext()) {
                 val rec = LessonProgressRecord(
                     lessonId = c.getString(0),
@@ -93,7 +96,9 @@ class UserJournalRepository(context: Context) {
                     mastered = c.getInt(2) == 1,
                     nextReviewEpochDay = c.getLong(3),
                     easeFactor = c.getDouble(4),
-                    intervalDays = c.getInt(5)
+                    intervalDays = c.getInt(5),
+                    masteryLevel = c.getInt(6),
+                    recallCount = c.getInt(7)
                 )
                 map[rec.lessonId] = rec
             }
@@ -101,14 +106,25 @@ class UserJournalRepository(context: Context) {
         return map
     }
 
-    fun saveLessonProgress(lessonId: String, step: Int, mastered: Boolean, xpAwarded: Int = 0) {
+    fun saveLessonProgress(
+        lessonId: String,
+        step: Int,
+        mastered: Boolean,
+        xpAwarded: Int = 0,
+        masteryLevelOverride: Int? = null
+    ) {
         val db = helper.writableDatabase
         val existing = getLessonProgressMap()[lessonId]
+        val computedLevel = masteryLevelOverride ?: when {
+            mastered -> maxOf(2, existing?.masteryLevel ?: 0)
+            step >= 3 -> maxOf(1, existing?.masteryLevel ?: 0)
+            else -> existing?.masteryLevel ?: 0
+        }
         val schedule = if (mastered) {
             Sm2Scheduler.review(
                 currentEase = existing?.easeFactor ?: 2.5,
                 currentInterval = existing?.intervalDays ?: 1,
-                currentRepetitions = if (existing?.mastered == true) 2 else 0,
+                currentRepetitions = if (existing?.mastered == true) maxOf(1, existing.recallCount) else 0,
                 quality = 4,
                 todayEpochDay = todayEpochDay()
             )
@@ -121,12 +137,191 @@ class UserJournalRepository(context: Context) {
             put("next_review_day", schedule?.nextDueEpochDay ?: (existing?.nextReviewEpochDay ?: 0L))
             put("ease_factor", schedule?.easeFactor ?: (existing?.easeFactor ?: 2.5))
             put("interval_days", schedule?.intervalDays ?: (existing?.intervalDays ?: 1))
+            put("mastery_level", maxOf(computedLevel, existing?.masteryLevel ?: 0))
+            put("recall_count", existing?.recallCount ?: 0)
         }
         db.insertWithOnConflict("lesson_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
         if (xpAwarded > 0) {
             recordActivityAndXp(xpAwarded)
         }
         notifyChanged()
+    }
+
+    fun recordConceptRecall(lessonId: String, passed: Boolean) {
+        val db = helper.writableDatabase
+        val existing = getLessonProgressMap()[lessonId]
+        val prevRecalls = existing?.recallCount ?: 0
+        val nextRecalls = if (passed) prevRecalls + 1 else 0
+        val nextLevel = when {
+            !passed -> 1
+            nextRecalls >= 3 -> 4 // Mastered
+            else -> 3             // Retained
+        }
+        val schedule = Sm2Scheduler.review(
+            currentEase = existing?.easeFactor ?: 2.5,
+            currentInterval = existing?.intervalDays ?: 1,
+            currentRepetitions = prevRecalls,
+            quality = if (passed) 4 else 2,
+            todayEpochDay = todayEpochDay()
+        )
+        val cv = ContentValues().apply {
+            put("lesson_id", lessonId)
+            put("current_step", maxOf(5, existing?.currentStep ?: 5))
+            put("mastered", 1)
+            put("next_review_day", schedule.nextDueEpochDay)
+            put("ease_factor", schedule.easeFactor)
+            put("interval_days", schedule.intervalDays)
+            put("mastery_level", nextLevel)
+            put("recall_count", nextRecalls)
+        }
+        db.insertWithOnConflict("lesson_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        recordActivityAndXp(if (passed) 20 else 5)
+        notifyChanged()
+    }
+
+    fun getDueConceptLessonIds(): List<String> {
+        val today = todayEpochDay()
+        val out = ArrayList<String>()
+        helper.readableDatabase.rawQuery(
+            "SELECT lesson_id FROM lesson_progress WHERE mastered = 1 AND next_review_day <= ? ORDER BY next_review_day ASC, mastery_level ASC",
+            arrayOf(today.toString())
+        ).use { c ->
+            while (c.moveToNext()) out.add(c.getString(0))
+        }
+        return out
+    }
+
+    fun saveOpeningChapterProgress(chapterId: String, courseId: String, completed: Boolean, drillsPassed: Int) {
+        val cv = ContentValues().apply {
+            put("chapter_id", chapterId)
+            put("course_id", courseId)
+            put("completed", if (completed) 1 else 0)
+            put("drills_passed", drillsPassed)
+        }
+        helper.writableDatabase.insertWithOnConflict("opening_chapter_progress", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        if (completed) recordActivityAndXp(30)
+        notifyChanged()
+    }
+
+    fun getCompletedOpeningChapterIds(): Set<String> {
+        val out = LinkedHashSet<String>()
+        helper.readableDatabase.rawQuery(
+            "SELECT chapter_id FROM opening_chapter_progress WHERE completed = 1",
+            null
+        ).use { c ->
+            while (c.moveToNext()) out.add(c.getString(0))
+        }
+        return out
+    }
+
+    fun saveTierExamResult(tier: Int, score: Int, total: Int) {
+        val existing = getTierExamResults()[tier]
+        val bestScore = maxOf(score, existing?.bestScore ?: 0)
+        val passed = bestScore * 100 >= total * 75 // 6/8 (75%) passes Blind Tier Exam
+        val cv = ContentValues().apply {
+            put("tier", tier)
+            put("best_score", bestScore)
+            put("total", total)
+            put("passed", if (passed) 1 else 0)
+            put("completed_at", System.currentTimeMillis())
+        }
+        helper.writableDatabase.insertWithOnConflict("tier_exam_results", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        recordActivityAndXp(if (passed) 60 else 15)
+        notifyChanged()
+    }
+
+    fun getTierExamResults(): Map<Int, TierExamResult> {
+        val out = LinkedHashMap<Int, TierExamResult>()
+        helper.readableDatabase.rawQuery(
+            "SELECT tier, best_score, total, passed, completed_at FROM tier_exam_results",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val r = TierExamResult(
+                    tier = c.getInt(0),
+                    bestScore = c.getInt(1),
+                    total = c.getInt(2),
+                    passed = c.getInt(3) == 1,
+                    completedAtMillis = c.getLong(4)
+                )
+                out[r.tier] = r
+            }
+        }
+        return out
+    }
+
+    fun savePlacementResult(recommendedTier: Int, estimatedElo: Int) {
+        val cv = ContentValues().apply {
+            put("recommended_tier", recommendedTier.coerceIn(0, 5))
+            put("diagnostic_completed", 1)
+            put("local_play_elo", estimatedElo.coerceIn(400, 2200))
+        }
+        helper.writableDatabase.update("user_stats", cv, "id = 1", null)
+        recordActivityAndXp(35)
+        notifyChanged()
+    }
+
+    fun recordWoodpeckerCycle(setId: String, elapsedSeconds: Int, accuracyPct: Int) {
+        val existing = getWoodpeckerProgress()[setId]
+        val nextCycle = (existing?.cycleNum ?: 0) + 1
+        val bestSec = if (existing == null || existing.bestSeconds == 0) elapsedSeconds else minOf(existing.bestSeconds, elapsedSeconds)
+        val bestAcc = maxOf(existing?.bestAccuracy ?: 0, accuracyPct)
+        val cv = ContentValues().apply {
+            put("set_id", setId)
+            put("cycle_num", nextCycle)
+            put("best_seconds", bestSec)
+            put("best_accuracy", bestAcc)
+            put("completed_count", (existing?.completedCount ?: 0) + 1)
+        }
+        helper.writableDatabase.insertWithOnConflict("woodpecker_cycles", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        recordActivityAndXp(40)
+        notifyChanged()
+    }
+
+    fun getWoodpeckerProgress(): Map<String, WoodpeckerCycleRecord> {
+        val out = LinkedHashMap<String, WoodpeckerCycleRecord>()
+        helper.readableDatabase.rawQuery(
+            "SELECT set_id, cycle_num, best_seconds, best_accuracy, completed_count FROM woodpecker_cycles",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val rec = WoodpeckerCycleRecord(
+                    setId = c.getString(0),
+                    cycleNum = c.getInt(1),
+                    bestSeconds = c.getInt(2),
+                    bestAccuracy = c.getInt(3),
+                    completedCount = c.getInt(4)
+                )
+                out[rec.setId] = rec
+            }
+        }
+        return out
+    }
+
+    fun recordVisionDrill(drillType: String, score: Int) {
+        val existing = getVisionStats()[drillType]
+        val cv = ContentValues().apply {
+            put("drill_type", drillType)
+            put("best_score", maxOf(score, existing?.bestScore ?: 0))
+            put("total_attempts", (existing?.totalAttempts ?: 0) + 1)
+        }
+        helper.writableDatabase.insertWithOnConflict("vision_stats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        recordActivityAndXp(15)
+        notifyChanged()
+    }
+
+    fun getVisionStats(): Map<String, VisionGymStats> {
+        val out = LinkedHashMap<String, VisionGymStats>()
+        helper.readableDatabase.rawQuery(
+            "SELECT drill_type, best_score, total_attempts FROM vision_stats",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val s = VisionGymStats(c.getString(0), c.getInt(1), c.getInt(2))
+                out[s.drillType] = s
+            }
+        }
+        return out
     }
 
     fun getDueDrillCount(): Int {
@@ -366,16 +561,17 @@ class UserJournalRepository(context: Context) {
 
     fun getUserStats(allLessons: List<LessonContent>): UserProfileStats {
         val progress = getLessonProgressMap()
-        fun pillarPct(pillar: String): Int {
-            val total = allLessons.count { it.pillar == pillar }
+        val completedChapters = getCompletedOpeningChapterIds().size
+        fun tierPct(tiers: Set<Int>): Int {
+            val total = allLessons.count { it.tier in tiers }
             if (total == 0) return 0
-            val done = allLessons.count { it.pillar == pillar && progress[it.id]?.mastered == true }
+            val done = allLessons.count { it.tier in tiers && progress[it.id]?.mastered == true }
             return (done * 100) / total
         }
 
         var stats = UserProfileStats()
         helper.readableDatabase.rawQuery(
-            "SELECT local_play_elo, elo_delta_month, puzzle_rating, puzzle_streak, best_puzzle_streak, daily_streak_days, total_xp FROM user_stats WHERE id = 1",
+            "SELECT local_play_elo, elo_delta_month, puzzle_rating, puzzle_streak, best_puzzle_streak, daily_streak_days, total_xp, recommended_tier, diagnostic_completed FROM user_stats WHERE id = 1",
             null
         ).use { c ->
             if (c.moveToFirst()) {
@@ -387,10 +583,12 @@ class UserJournalRepository(context: Context) {
                     bestPuzzleStreak = c.getInt(4),
                     dailyStreakDays = c.getInt(5),
                     totalXp = c.getInt(6),
-                    openingsMasteryPct = pillarPct("Openings"),
-                    tacticsMasteryPct = pillarPct("Tactics"),
-                    middlegameMasteryPct = pillarPct("Middlegame"),
-                    endgameMasteryPct = pillarPct("Endgames")
+                    openingsMasteryPct = ((completedChapters * 100) / 51).coerceIn(0, 100),
+                    tacticsMasteryPct = tierPct(setOf(1, 2)),
+                    middlegameMasteryPct = tierPct(setOf(3, 4)),
+                    endgameMasteryPct = tierPct(setOf(5)),
+                    recommendedTier = c.getInt(7),
+                    diagnosticCompleted = c.getInt(8) == 1
                 )
             }
         }
@@ -432,6 +630,8 @@ class UserJournalRepository(context: Context) {
                     put("next_review_day", lp.nextReviewEpochDay)
                     put("ease_factor", lp.easeFactor)
                     put("interval_days", lp.intervalDays)
+                    put("mastery_level", lp.masteryLevel)
+                    put("recall_count", lp.recallCount)
                 }
                 db.insertWithOnConflict("lesson_progress", null, lcv, SQLiteDatabase.CONFLICT_REPLACE)
             }
@@ -465,7 +665,7 @@ class UserJournalRepository(context: Context) {
         payload.preferences
     }
 
-    private class JournalOpenHelper(context: Context) : SQLiteOpenHelper(context, "chessme_journal.db", null, 1) {
+    private class JournalOpenHelper(context: Context) : SQLiteOpenHelper(context, "chessme_journal.db", null, 2) {
         override fun onConfigure(db: SQLiteDatabase) {
             super.onConfigure(db)
             db.enableWriteAheadLogging()
@@ -482,7 +682,9 @@ class UserJournalRepository(context: Context) {
                     best_puzzle_streak INTEGER NOT NULL,
                     daily_streak_days INTEGER NOT NULL,
                     last_active_day INTEGER NOT NULL,
-                    total_xp INTEGER NOT NULL
+                    total_xp INTEGER NOT NULL,
+                    recommended_tier INTEGER NOT NULL DEFAULT 1,
+                    diagnostic_completed INTEGER NOT NULL DEFAULT 0
                 )
             """.trimIndent())
             db.execSQL("""
@@ -492,7 +694,9 @@ class UserJournalRepository(context: Context) {
                     mastered INTEGER NOT NULL,
                     next_review_day INTEGER NOT NULL,
                     ease_factor REAL NOT NULL,
-                    interval_days INTEGER NOT NULL
+                    interval_days INTEGER NOT NULL,
+                    mastery_level INTEGER NOT NULL DEFAULT 0,
+                    recall_count INTEGER NOT NULL DEFAULT 0
                 )
             """.trimIndent())
             db.execSQL("""
@@ -525,8 +729,53 @@ class UserJournalRepository(context: Context) {
                     review_json TEXT
                 )
             """.trimIndent())
+            createV2AcademyTables(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                runCatching { db.execSQL("ALTER TABLE user_stats ADD COLUMN recommended_tier INTEGER NOT NULL DEFAULT 1") }
+                runCatching { db.execSQL("ALTER TABLE user_stats ADD COLUMN diagnostic_completed INTEGER NOT NULL DEFAULT 0") }
+                runCatching { db.execSQL("ALTER TABLE lesson_progress ADD COLUMN mastery_level INTEGER NOT NULL DEFAULT 0") }
+                runCatching { db.execSQL("ALTER TABLE lesson_progress ADD COLUMN recall_count INTEGER NOT NULL DEFAULT 0") }
+                createV2AcademyTables(db)
+            }
+        }
+
+        private fun createV2AcademyTables(db: SQLiteDatabase) {
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS opening_chapter_progress (
+                    chapter_id TEXT PRIMARY KEY,
+                    course_id TEXT NOT NULL,
+                    completed INTEGER NOT NULL,
+                    drills_passed INTEGER NOT NULL
+                )
+            """.trimIndent())
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS tier_exam_results (
+                    tier INTEGER PRIMARY KEY,
+                    best_score INTEGER NOT NULL,
+                    total INTEGER NOT NULL,
+                    passed INTEGER NOT NULL,
+                    completed_at INTEGER NOT NULL
+                )
+            """.trimIndent())
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS woodpecker_cycles (
+                    set_id TEXT PRIMARY KEY,
+                    cycle_num INTEGER NOT NULL,
+                    best_seconds INTEGER NOT NULL,
+                    best_accuracy INTEGER NOT NULL,
+                    completed_count INTEGER NOT NULL
+                )
+            """.trimIndent())
+            db.execSQL("""
+                CREATE TABLE IF NOT EXISTS vision_stats (
+                    drill_type TEXT PRIMARY KEY,
+                    best_score INTEGER NOT NULL,
+                    total_attempts INTEGER NOT NULL
+                )
+            """.trimIndent())
+        }
     }
 }

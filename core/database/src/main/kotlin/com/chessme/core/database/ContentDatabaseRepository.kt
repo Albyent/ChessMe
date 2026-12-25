@@ -38,17 +38,35 @@ class ContentDatabaseRepository(private val context: Context) {
         }
     }
 
+    @Volatile
+    private var cachedLessons: List<LessonContent>? = null
+
     fun getAllLessons(): List<LessonContent> {
-        val list = ArrayList<LessonContent>(50)
-        openDb().rawQuery("SELECT * FROM lessons ORDER BY pillar, order_index", null).use { c ->
+        cachedLessons?.let { return it }
+        val list = ArrayList<LessonContent>(60)
+        openDb().rawQuery("SELECT * FROM lessons ORDER BY tier ASC, order_index ASC", null).use { c ->
+            val colTier = c.getColumnIndex("tier")
+            val colBand = c.getColumnIndex("elo_band")
+            val colMotifs = c.getColumnIndex("motif_tags_json")
+            val colMc = c.getColumnIndex("masterclass_json")
             while (c.moveToNext()) {
-                val arrowsRaw = json.decodeFromString<List<List<String>>>(c.getString(11))
+                val arrowsRaw = runCatching {
+                    json.decodeFromString<List<List<String>>>(c.getString(11))
+                }.getOrDefault(emptyList())
                 val arrows = arrowsRaw.mapNotNull { arr ->
                     if (arr.size >= 3) LessonArrowSpec(arr[0], arr[1], arr[2]) else null
                 }
                 val refutations = runCatching {
                     json.decodeFromString<Map<String, String>>(c.getString(16))
                 }.getOrDefault(emptyMap())
+                val tierVal = if (colTier >= 0) c.getInt(colTier) else 0
+                val eloBandVal = if (colBand >= 0 && !c.isNull(colBand)) c.getString(colBand) else "0–600"
+                val motifTagsVal = if (colMotifs >= 0 && !c.isNull(colMotifs)) {
+                    runCatching { json.decodeFromString<List<String>>(c.getString(colMotifs)) }.getOrDefault(emptyList())
+                } else emptyList()
+                val mcVal = if (colMc >= 0 && !c.isNull(colMc)) {
+                    runCatching { json.decodeFromString<MasterclassPayload>(c.getString(colMc)) }.getOrNull()
+                } else null
 
                 list.add(
                     LessonContent(
@@ -72,15 +90,136 @@ class ContentDatabaseRepository(private val context: Context) {
                         practiceSuccessBody = c.getString(17),
                         playoutFen = c.getString(18),
                         playoutGoal = c.getString(19),
-                        playoutBotElo = c.getInt(20)
+                        playoutBotElo = c.getInt(20),
+                        tier = tierVal,
+                        eloBand = eloBandVal,
+                        motifTags = motifTagsVal,
+                        masterclass = mcVal
                     )
                 )
             }
         }
+        cachedLessons = list
         return list
     }
 
     fun getLessonById(id: String): LessonContent? = getAllLessons().firstOrNull { it.id == id }
+
+    fun getLessonsByTier(tier: Int): List<LessonContent> = getAllLessons().filter { it.tier == tier }
+
+    fun getOpeningChapters(courseId: String): List<OpeningChapter> {
+        val out = ArrayList<OpeningChapter>()
+        runCatching {
+            openDb().rawQuery(
+                "SELECT payload_json FROM opening_chapters WHERE course_id = ? ORDER BY chapter_index ASC",
+                arrayOf(courseId)
+            ).use { c ->
+                while (c.moveToNext()) {
+                    runCatching { json.decodeFromString<OpeningChapter>(c.getString(0)) }
+                        .getOrNull()?.let(out::add)
+                }
+            }
+        }
+        return out
+    }
+
+    fun getCoursesWithMasterclasses(): Set<String> {
+        val out = LinkedHashSet<String>()
+        runCatching {
+            openDb().rawQuery("SELECT DISTINCT course_id FROM opening_chapters", null).use { c ->
+                while (c.moveToNext()) out.add(c.getString(0))
+            }
+        }
+        return out
+    }
+
+    fun getPlacementQuestions(): List<PlacementQuestion> {
+        val out = ArrayList<PlacementQuestion>()
+        runCatching {
+            openDb().rawQuery("SELECT payload_json FROM placement_questions ORDER BY difficulty_elo ASC", null).use { c ->
+                while (c.moveToNext()) {
+                    runCatching { json.decodeFromString<PlacementQuestion>(c.getString(0)) }
+                        .getOrNull()?.let(out::add)
+                }
+            }
+        }
+        return out
+    }
+
+    fun getTierExam(tier: Int): List<TierExamItem> {
+        val out = ArrayList<TierExamItem>()
+        runCatching {
+            openDb().rawQuery(
+                "SELECT payload_json FROM tier_exams WHERE tier = ? ORDER BY id ASC",
+                arrayOf(tier.toString())
+            ).use { c ->
+                while (c.moveToNext()) {
+                    runCatching { json.decodeFromString<TierExamItem>(c.getString(0)) }
+                        .getOrNull()?.let(out::add)
+                }
+            }
+        }
+        return out
+    }
+
+    fun getWoodpeckerSets(): List<WoodpeckerSet> {
+        val out = ArrayList<WoodpeckerSet>()
+        runCatching {
+            openDb().rawQuery("SELECT payload_json FROM woodpecker_sets ORDER BY min_rating ASC", null).use { c ->
+                while (c.moveToNext()) {
+                    runCatching { json.decodeFromString<WoodpeckerSet>(c.getString(0)) }
+                        .getOrNull()?.let(out::add)
+                }
+            }
+        }
+        return out
+    }
+
+    fun getFreshRecallPuzzles(
+        motifTags: List<String>,
+        targetRating: Int,
+        excludeIds: Set<String> = emptySet(),
+        limit: Int = 5
+    ): List<PuzzleContent> {
+        val out = ArrayList<PuzzleContent>(limit)
+        val seen = HashSet(excludeIds)
+        val cleanTags = motifTags.map { it.trim() }.filter { it.isNotBlank() }
+        if (cleanTags.isNotEmpty()) {
+            val likeClauses = cleanTags.joinToString(" OR ") { "themes LIKE ?" }
+            val args = cleanTags.map { "%$it%" }.toTypedArray()
+            val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif FROM puzzles WHERE ($likeClauses) ORDER BY ABS(rating - $targetRating) ASC, popularity DESC LIMIT ${limit * 4}"
+            openDb().rawQuery(sql, args).use { c ->
+                while (c.moveToNext() && out.size < limit) {
+                    val id = c.getString(0)
+                    if (!seen.add(id)) continue
+                    out.add(
+                        PuzzleContent(
+                            id = id,
+                            fen = c.getString(1),
+                            movesUci = c.getString(2).split(' ').filter { it.isNotBlank() },
+                            rating = c.getInt(3),
+                            popularity = c.getInt(4),
+                            themes = c.getString(5).split(' ').filter { it.isNotBlank() },
+                            primaryMotif = c.getString(6)
+                        )
+                    )
+                }
+            }
+        }
+        if (out.size < limit) {
+            out.addAll(
+                getPuzzles(
+                    motif = "All",
+                    minRating = (targetRating - 350).coerceAtLeast(400),
+                    maxRating = (targetRating + 350).coerceAtMost(2600),
+                    targetRating = targetRating,
+                    excludeIds = seen,
+                    limit = limit - out.size
+                )
+            )
+        }
+        return out
+    }
 
     fun getCourses(sideFilter: String = "All", query: String = ""): List<OpeningCourse> {
         val out = ArrayList<OpeningCourse>(30)
@@ -324,6 +463,6 @@ class ContentDatabaseRepository(private val context: Context) {
 
     companion object {
         private const val DB_NAME = "chessme_content.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
     }
 }

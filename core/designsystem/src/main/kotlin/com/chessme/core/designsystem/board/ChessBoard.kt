@@ -80,6 +80,18 @@ data class SquareBadge(
     val classification: MoveClassification
 )
 
+enum class SquareHighlightKind {
+    KEY_SQUARE,
+    WEAK_TARGET,
+    THREAT,
+    STRATEGIC_ZONE
+}
+
+data class SquareHighlight(
+    val square: Square,
+    val kind: SquareHighlightKind
+)
+
 /**
  * Interactive 120Hz Jetpack Compose chess board:
  * - Both Tap-to-move and Drag-and-drop with lifted floating piece
@@ -102,6 +114,7 @@ fun ChessBoard(
     coordinatesMode: CoordinatesMode = CoordinatesMode.INSIDE,
     lastMove: Pair<Square, Square>? = null,
     arrows: List<BoardArrow> = emptyList(),
+    squareHighlights: List<SquareHighlight> = emptyList(),
     squareBadge: SquareBadge? = null,
     allowedSide: ChessColor? = null,
     moveConfirmation: Boolean = false,
@@ -320,6 +333,27 @@ fun ChessBoard(
 
                         if (selectedSquare == sq) {
                             drawRect(color = boardColors.selectedSquare, topLeft = tl, size = Size(sqSize, sqSize))
+                        }
+                        val customHighlight = squareHighlights.firstOrNull { it.square == sq }
+                        if (customHighlight != null) {
+                            val hColor = when (customHighlight.kind) {
+                                SquareHighlightKind.KEY_SQUARE -> Color(0xFF2A9D6F)
+                                SquareHighlightKind.WEAK_TARGET -> Color(0xFFD64545)
+                                SquareHighlightKind.THREAT -> Color(0xFFE5982B)
+                                SquareHighlightKind.STRATEGIC_ZONE -> Color(0xFF3B82F6)
+                            }
+                            drawRect(
+                                color = hColor.copy(alpha = 0.34f),
+                                topLeft = tl,
+                                size = Size(sqSize, sqSize)
+                            )
+                            val inset = (sqSize * 0.045f).coerceAtLeast(1.5f)
+                            drawRect(
+                                color = hColor.copy(alpha = 0.78f),
+                                topLeft = Offset(tl.x + inset / 2f, tl.y + inset / 2f),
+                                size = Size(sqSize - inset, sqSize - inset),
+                                style = Stroke(width = inset)
+                            )
                         }
                         if (checkKingSq == sq) {
                             val center = Offset(tl.x + sqSize / 2f, tl.y + sqSize / 2f)
