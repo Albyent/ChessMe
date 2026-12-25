@@ -1,0 +1,854 @@
+package com.chessme.feature.you
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.chessme.core.chess.Color as ChessColor
+import com.chessme.core.chess.PieceType
+import com.chessme.core.chess.Position
+import com.chessme.core.database.AppPreferences
+import com.chessme.core.database.AppThemeId
+import com.chessme.core.database.BoardPaletteId
+import com.chessme.core.database.ContentDatabaseRepository
+import com.chessme.core.database.CoordinatesMode
+import com.chessme.core.database.DuotoneSwatch
+import com.chessme.core.database.PieceSetId
+import com.chessme.core.database.UserJournalRepository
+import com.chessme.core.database.UserPreferencesRepository
+import com.chessme.core.designsystem.board.ChessBoard
+import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
+import com.chessme.core.designsystem.components.ChessMePrimaryButton
+import com.chessme.core.designsystem.components.ChessMeSegmentedControl
+import com.chessme.core.designsystem.components.HairlineCard
+import com.chessme.core.designsystem.components.HairlineDivider
+import com.chessme.core.designsystem.theme.ChessMeRadii
+import com.chessme.core.designsystem.theme.ChessMeTypography
+import com.chessme.core.designsystem.theme.LocalChessMePalette
+import com.chessme.core.designsystem.theme.boardColorsFor
+import kotlinx.coroutines.launch
+
+/**
+ * Matches Stitch "You & Appearance Studio" pixel-for-pixel:
+ * Profile header + JSON Backup, unified 3-column hairline stats, 4-Pillar Skill Radar,
+ * all 5 Full-App Themes (with Pop Duotone swatches), 8 Board Palettes, 5 Exact Piece Sets, and Settings.
+ */
+@Composable
+fun YouProfileScreen(
+    contentRepo: ContentDatabaseRepository,
+    journalRepo: UserJournalRepository,
+    prefsRepo: UserPreferencesRepository,
+    preferences: AppPreferences,
+    revision: Long,
+    onOpenPieceStudio: () -> Unit
+) {
+    val palette = LocalChessMePalette.current
+    val scope = rememberCoroutineScope()
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+
+    val allLessons = remember { contentRepo.getAllLessons() }
+    val stats = remember(revision) { journalRepo.getUserStats(allLessons) }
+    var backupBanner by remember { mutableStateOf<String?>(null) }
+    var showRestoreDialog by remember { mutableStateOf(false) }
+    var restoreJson by remember { mutableStateOf("") }
+
+    val weakestPillar = remember(stats) {
+        val pairs = listOf(
+            "Openings" to stats.openingsMasteryPct,
+            "Tactics" to stats.tacticsMasteryPct,
+            "Middlegame" to stats.middlegameMasteryPct,
+            "Endgames" to stats.endgameMasteryPct
+        )
+        pairs.minBy { it.second }.first
+    }
+
+    val previewPosition = remember {
+        Position.fromFen("r1bqkbnr/1ppp1ppp/p1n5/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4").getOrDefault(Position.INITIAL)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.pageBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        // Profile Header
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(ChessMeRadii.control)
+                        .background(palette.accent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        preferences.profileName.firstOrNull()?.uppercase() ?: "A",
+                        style = ChessMeTypography.headlineMedium,
+                        color = palette.onAccent
+                    )
+                }
+                Column {
+                    Text(preferences.profileName, style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+                    Text("Offline chess journal", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(ChessMeRadii.control)
+                        .background(palette.cardSurface)
+                        .border(1.dp, palette.hairline, ChessMeRadii.control)
+                        .clickable {
+                            val jsonBackup = journalRepo.exportBackupJson(preferences, allLessons)
+                            clipboard.setText(AnnotatedString(jsonBackup))
+                            backupBanner = "Offline JSON backup copied to clipboard."
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Download, contentDescription = "Export JSON backup", tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(ChessMeRadii.control)
+                        .background(palette.cardSurface)
+                        .border(1.dp, palette.hairline, ChessMeRadii.control)
+                        .clickable { showRestoreDialog = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.Upload, contentDescription = "Restore JSON backup", tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        if (backupBanner != null) {
+            Text(
+                backupBanner!!,
+                style = ChessMeTypography.bodySmall,
+                color = palette.accent,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
+        HairlineDivider()
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Unified 3-column hairline stat bar (all numbers in calm primary ink!)
+        HairlineCard(modifier = Modifier.padding(bottom = 14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatColumn(
+                    label = "Local Elo",
+                    value = "${stats.localPlayElo}",
+                    delta = if (stats.eloDeltaMonth != 0) "${if (stats.eloDeltaMonth > 0) "+" else ""}${stats.eloDeltaMonth} vs last mo" else "Rated offline",
+                    modifier = Modifier.weight(1f)
+                )
+                Box(modifier = Modifier.width(1.dp).height(44.dp).background(palette.hairline))
+                StatColumn(
+                    label = "Puzzles",
+                    value = "${stats.puzzleRating}",
+                    delta = "${stats.bestPuzzleStreak} best",
+                    modifier = Modifier.weight(1f)
+                )
+                Box(modifier = Modifier.width(1.dp).height(44.dp).background(palette.hairline))
+                StatColumn(
+                    label = "Streak",
+                    value = "${stats.dailyStreakDays}d",
+                    delta = "${stats.totalXp} xp",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 4-Pillar Skill Radar card
+        HairlineCard(modifier = Modifier.padding(bottom = 14.dp)) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("4-pillar skill radar", style = ChessMeTypography.sectionTitle, color = palette.primaryText)
+                    Text("Coach insight", style = ChessMeTypography.bodySmall, color = palette.accent)
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    SkillRadarChart(
+                        openings = stats.openingsMasteryPct.coerceAtLeast(15) / 100f,
+                        tactics = stats.tacticsMasteryPct.coerceAtLeast(15) / 100f,
+                        middlegame = stats.middlegameMasteryPct.coerceAtLeast(15) / 100f,
+                        endgames = stats.endgameMasteryPct.coerceAtLeast(15) / 100f,
+                        modifier = Modifier.size(104.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RadarMetricRow("Openings", stats.openingsMasteryPct, highlight = false)
+                        RadarMetricRow("Tactics", stats.tacticsMasteryPct, highlight = true)
+                        RadarMetricRow("Middlegame", stats.middlegameMasteryPct, highlight = false)
+                        RadarMetricRow("Endgames", stats.endgameMasteryPct, highlight = false)
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    "Ten minutes of $weakestPillar drills will balance your play and push your rating higher.",
+                    style = ChessMeTypography.bodySmall,
+                    color = palette.secondaryText
+                )
+            }
+        }
+
+        // Appearance Studio Card — ALL 5 Full-App Themes + 8 Board Palettes + 5 Exact Piece Sets
+        HairlineCard(modifier = Modifier.padding(bottom = 14.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Appearance studio", style = ChessMeTypography.sectionTitle, color = palette.primaryText)
+                    Box(modifier = Modifier.size(64.dp)) {
+                        ChessBoard(
+                            position = previewPosition,
+                            interactive = false,
+                            pieceSet = preferences.pieceSet,
+                            hatchedDarkSquares = preferences.hatchedDarkSquares,
+                            coordinatesMode = com.chessme.core.database.CoordinatesMode.OFF
+                        )
+                    }
+                }
+
+                // Row 1 of Themes (3 tiles)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeTile(
+                        title = "Paper & Sage",
+                        bg = Color(0xFFF7F4EE),
+                        fg = Color(0xFF1F1B16),
+                        dots = listOf(Color(0xFF2A5C45), Color(0xFFECE8D9)),
+                        selected = preferences.appTheme == AppThemeId.PAPER_SAGE,
+                        modifier = Modifier.weight(1f)
+                    ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.PAPER_SAGE) } } }
+
+                    ThemeTile(
+                        title = "Obsidian",
+                        bg = Color(0xFF141415),
+                        fg = Color(0xFFEDEDED),
+                        dots = listOf(Color(0xFFD99B26), Color(0xFFA67B5B)),
+                        selected = preferences.appTheme == AppThemeId.OBSIDIAN_AMBER,
+                        modifier = Modifier.weight(1f)
+                    ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.OBSIDIAN_AMBER) } } }
+
+                    ThemeTile(
+                        title = "Forest",
+                        bg = Color(0xFF111815),
+                        fg = Color(0xFFECE8DE),
+                        dots = listOf(Color(0xFFDFD1B5), Color(0xFF3F5E4B)),
+                        selected = preferences.appTheme == AppThemeId.FOREST_CHAMPAGNE,
+                        modifier = Modifier.weight(1f)
+                    ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.FOREST_CHAMPAGNE) } } }
+                }
+
+                // Row 2 of Themes (Pop Duotone with 4 selectable dots + Midnight Glacier)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val popSelected = preferences.appTheme == AppThemeId.POP_DUOTONE
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(ChessMeRadii.control)
+                            .background(Color(0xFFFAFAFA))
+                            .border(
+                                width = if (popSelected) 1.5.dp else 1.dp,
+                                color = if (popSelected) palette.accent else palette.hairline,
+                                shape = ChessMeRadii.control
+                            )
+                            .clickable {
+                                scope.launch {
+                                    prefsRepo.update {
+                                        it.copy(
+                                            appTheme = AppThemeId.POP_DUOTONE,
+                                            hatchedDarkSquares = true
+                                        )
+                                    }
+                                }
+                            }
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                DuotoneSwatch.ROSE to Color(0xFFC96A76),
+                                DuotoneSwatch.CYAN to Color(0xFF2B9AA8),
+                                DuotoneSwatch.OCHRE to Color(0xFFD4A12A),
+                                DuotoneSwatch.SLATE to Color(0xFF5D6B7E)
+                            ).forEach { (swatch, color) ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .then(
+                                            if (popSelected && preferences.duotoneSwatch == swatch) {
+                                                Modifier.border(1.5.dp, Color(0xFF141415), CircleShape)
+                                            } else Modifier
+                                        )
+                                        .clickable {
+                                            scope.launch {
+                                                prefsRepo.update {
+                                                    it.copy(appTheme = AppThemeId.POP_DUOTONE, duotoneSwatch = swatch)
+                                                }
+                                            }
+                                        }
+                                )
+                            }
+                        }
+                        Text("Pop Duotone", style = ChessMeTypography.bodySmall, color = Color(0xFF171717))
+                    }
+
+                    ThemeTile(
+                        title = "Midnight Glacier",
+                        bg = Color(0xFF0E131B),
+                        fg = Color(0xFFEEF0F5),
+                        dots = listOf(Color(0xFF6B9CE8), Color(0xFF5A7494)),
+                        selected = preferences.appTheme == AppThemeId.MIDNIGHT_GLACIER,
+                        modifier = Modifier.weight(1f)
+                    ) { scope.launch { prefsRepo.update { it.copy(appTheme = AppThemeId.MIDNIGHT_GLACIER) } } }
+                }
+
+                // Board Palette Swatches
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BoardPaletteId.entries.take(6).forEach { bp ->
+                            val bc = boardColorsFor(bp)
+                            val active = preferences.effectiveBoardPalette() == bp
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(bc.darkSquare)
+                                    .border(
+                                        width = if (active) 2.dp else 1.dp,
+                                        color = if (active) palette.accent else palette.hairline,
+                                        shape = CircleShape
+                                    )
+                                    .clickable {
+                                        scope.launch {
+                                            prefsRepo.update { it.copy(boardPalette = bp, syncBoardWithTheme = false) }
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+
+                // Piece Style quick selector + "5 sets ->" link into Piece Studio
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Piece style", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                    Text(
+                        "5 sets →",
+                        style = ChessMeTypography.monoSmall,
+                        color = palette.accent,
+                        modifier = Modifier.clickable(onClick = onOpenPieceStudio)
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(PieceSetId.CBURNETT, PieceSetId.POP_STICKER, PieceSetId.KOSAL, PieceSetId.MERIDA).forEach { set ->
+                        val active = preferences.pieceSet == set
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(ChessMeRadii.control)
+                                .background(if (active) palette.accentSoft else palette.raisedSurface)
+                                .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
+                                .clickable {
+                                    scope.launch { prefsRepo.update { it.copy(pieceSet = set) } }
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(drawableResFor(set, ChessColor.WHITE, PieceType.KNIGHT)),
+                                contentDescription = set.displayName,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                set.displayName,
+                                style = ChessMeTypography.bodySmall,
+                                color = if (active) palette.accent else palette.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Sync board with theme",
+                    checked = preferences.syncBoardWithTheme,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(syncBoardWithTheme = v) } } }
+                )
+            }
+        }
+
+        // Board & Audio Preferences Ledger
+        HairlineCard(modifier = Modifier.padding(bottom = 18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                TogglePrefRow(
+                    title = "Hatched dark squares",
+                    checked = preferences.hatchedDarkSquares,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(hatchedDarkSquares = v) } } }
+                )
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Board sound effects",
+                    checked = preferences.soundEnabled,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(soundEnabled = v) } } }
+                )
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Tactile haptics",
+                    checked = preferences.hapticsEnabled,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(hapticsEnabled = v) } } }
+                )
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Coach voice (offline TTS)",
+                    checked = preferences.ttsEnabled,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(ttsEnabled = v) } } }
+                )
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Move confirmation",
+                    checked = preferences.moveConfirmation,
+                    onCheckedChange = { v -> scope.launch { prefsRepo.update { it.copy(moveConfirmation = v) } } }
+                )
+                HairlineDivider()
+                Column(modifier = Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Coordinates", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                    ChessMeSegmentedControl(
+                        options = CoordinatesMode.entries.map { it.displayName },
+                        selectedIndex = preferences.coordinatesMode.ordinal,
+                        onSelected = { idx ->
+                            scope.launch { prefsRepo.update { it.copy(coordinatesMode = CoordinatesMode.entries[idx]) } }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRestoreDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestoreDialog = false },
+            title = { Text("Restore offline backup", style = ChessMeTypography.headlineMedium) },
+            text = {
+                OutlinedTextField(
+                    value = restoreJson,
+                    onValueChange = { restoreJson = it },
+                    placeholder = { Text("Paste exported ChessMe JSON backup") },
+                    minLines = 4,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val res = journalRepo.importBackupJson(restoreJson)
+                    if (res.isSuccess) {
+                        val importedPrefs = res.getOrThrow()
+                        scope.launch { prefsRepo.update { importedPrefs } }
+                        backupBanner = "Backup restored cleanly."
+                        showRestoreDialog = false
+                    } else {
+                        backupBanner = "Invalid backup JSON."
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+/**
+ * Dedicated "Piece styles" Studio matching our 2 new Stitch Piece Studio screens:
+ * Live full-width 8x8 showcase board + all 5 exact open-source Vector Drawable piece sets
+ * (CBurnett Classic, Pop Sticker, Kosal, Merida, Alpha) + board swatches + Hatched dark squares toggle!
+ */
+@Composable
+fun PieceStudioScreen(
+    prefsRepo: UserPreferencesRepository,
+    preferences: AppPreferences,
+    onBack: () -> Unit
+) {
+    val palette = LocalChessMePalette.current
+    val scope = rememberCoroutineScope()
+
+    var draftSet by remember(preferences.pieceSet) { mutableStateOf(preferences.pieceSet) }
+    var draftHatched by remember(preferences.hatchedDarkSquares) { mutableStateOf(preferences.hatchedDarkSquares) }
+
+    val showcasePos = remember(draftSet) {
+        val fen = if (draftSet == PieceSetId.CBURNETT) {
+            "rnbqkb1r/ppp2ppp/5n2/3pp3/4PP2/2N5/PPPP2PP/R1BQKBNR w KQkq - 0 4" // Vienna Gambit
+        } else {
+            "r1bqkbnr/1ppp1ppp/p1n5/4p3/B3P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4" // Ruy Lopez
+        }
+        Position.fromFen(fen).getOrDefault(Position.INITIAL)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.pageBackground)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(ChessMeRadii.control)
+                        .background(palette.cardSurface)
+                        .border(1.dp, palette.hairline, ChessMeRadii.control)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = palette.primaryText, modifier = Modifier.size(18.dp))
+                }
+                Text("Piece styles", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+            }
+            Text("${PieceSetId.entries.size} sets", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+        }
+
+        // Full-width live 8x8 preview board
+        ChessBoard(
+            position = showcasePos,
+            interactive = false,
+            pieceSet = draftSet,
+            hatchedDarkSquares = draftHatched,
+            coordinatesMode = preferences.coordinatesMode
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("${draftSet.displayName} · ${draftSet.subtitle}", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+            Text(
+                if (draftSet == PieceSetId.CBURNETT) "4. fxe5" else "4. Ba4",
+                style = ChessMeTypography.monoSmall,
+                color = palette.accent
+            )
+        }
+
+        // All 5 Exact Vector Piece Sets row
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Piece set", style = ChessMeTypography.sectionTitle, color = palette.primaryText)
+            Text("${draftSet.displayName} active", style = ChessMeTypography.bodySmall, color = palette.accent)
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PieceSetId.entries.forEach { set ->
+                val active = draftSet == set
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(ChessMeRadii.control)
+                        .background(if (active) palette.accentSoft else palette.cardSurface)
+                        .border(
+                            width = if (active) 1.5.dp else 1.dp,
+                            color = if (active) palette.accent else palette.hairline,
+                            shape = ChessMeRadii.control
+                        )
+                        .clickable {
+                            draftSet = set
+                            if (set == PieceSetId.POP_STICKER) draftHatched = true
+                        }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Image(
+                        painter = painterResource(
+                            drawableResFor(
+                                set,
+                                if (set == PieceSetId.POP_STICKER) ChessColor.BLACK else ChessColor.WHITE,
+                                PieceType.KNIGHT
+                            )
+                        ),
+                        contentDescription = set.displayName,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Text(
+                        text = if (set == PieceSetId.POP_STICKER) "Sticker" else set.displayName,
+                        style = ChessMeTypography.bodySmall,
+                        color = if (active) palette.accent else palette.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Board palette + Hatched toggle + Apply CTA card
+        HairlineCard(modifier = Modifier.padding(bottom = 18.dp)) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Board palette", style = ChessMeTypography.labelMedium, color = palette.primaryText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            BoardPaletteId.WALNUT,
+                            BoardPaletteId.SAGE,
+                            BoardPaletteId.PINE,
+                            BoardPaletteId.ROSE,
+                            BoardPaletteId.CYAN,
+                            BoardPaletteId.GLACIER
+                        ).forEach { bp ->
+                            val active = preferences.effectiveBoardPalette() == bp
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(boardColorsFor(bp).darkSquare)
+                                    .border(if (active) 2.dp else 1.dp, if (active) palette.accent else palette.hairline, CircleShape)
+                                    .clickable {
+                                        scope.launch { prefsRepo.update { it.copy(boardPalette = bp, syncBoardWithTheme = false) } }
+                                    }
+                            )
+                        }
+                    }
+                }
+                HairlineDivider()
+                TogglePrefRow(
+                    title = "Hatched dark squares",
+                    checked = draftHatched,
+                    onCheckedChange = { draftHatched = it }
+                )
+                ChessMePrimaryButton(
+                    text = "Apply piece style",
+                    onClick = {
+                        scope.launch {
+                            prefsRepo.update { it.copy(pieceSet = draftSet, hatchedDarkSquares = draftHatched) }
+                            onBack()
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatColumn(label: String, value: String, delta: String, modifier: Modifier = Modifier) {
+    val palette = LocalChessMePalette.current
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(value, style = ChessMeTypography.clockLarge, color = palette.primaryText)
+        Text(delta, style = ChessMeTypography.monoSmall, color = palette.mutedText, maxLines = 1)
+    }
+}
+
+@Composable
+private fun RadarMetricRow(label: String, pct: Int, highlight: Boolean) {
+    val palette = LocalChessMePalette.current
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+        Text("$pct%", style = ChessMeTypography.monoSmall, color = if (highlight) palette.accent else palette.primaryText)
+    }
+}
+
+@Composable
+private fun SkillRadarChart(
+    openings: Float,
+    tactics: Float,
+    middlegame: Float,
+    endgames: Float,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalChessMePalette.current
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.44f
+
+        // Concentric diamond guides
+        for (ring in listOf(0.35f, 0.7f, 1f)) {
+            val rr = r * ring
+            val diamond = Path().apply {
+                moveTo(cx, cy - rr)
+                lineTo(cx + rr, cy)
+                lineTo(cx, cy + rr)
+                lineTo(cx - rr, cy)
+                close()
+            }
+            drawPath(diamond, color = palette.hairline, style = Stroke(width = 1.5f))
+        }
+        drawLine(palette.hairline, Offset(cx, cy - r), Offset(cx, cy + r), strokeWidth = 1f)
+        drawLine(palette.hairline, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 1f)
+
+        // Data polygon (Top=Openings, Right=Tactics, Bottom=Middlegame, Left=Endgames)
+        val pTop = Offset(cx, cy - r * openings.coerceIn(0.1f, 1f))
+        val pRight = Offset(cx + r * tactics.coerceIn(0.1f, 1f), cy)
+        val pBottom = Offset(cx, cy + r * middlegame.coerceIn(0.1f, 1f))
+        val pLeft = Offset(cx - r * endgames.coerceIn(0.1f, 1f), cy)
+
+        val poly = Path().apply {
+            moveTo(pTop.x, pTop.y)
+            lineTo(pRight.x, pRight.y)
+            lineTo(pBottom.x, pBottom.y)
+            lineTo(pLeft.x, pLeft.y)
+            close()
+        }
+        drawPath(poly, color = palette.accent.copy(alpha = 0.18f))
+        drawPath(poly, color = palette.accent, style = Stroke(width = 2.5f))
+        listOf(pTop, pRight, pBottom, pLeft).forEach { pt ->
+            drawCircle(color = palette.accent, radius = 4f, center = pt)
+        }
+    }
+}
+
+@Composable
+private fun ThemeTile(
+    title: String,
+    bg: Color,
+    fg: Color,
+    dots: List<Color>,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val palette = LocalChessMePalette.current
+    Column(
+        modifier = modifier
+            .clip(ChessMeRadii.control)
+            .background(bg)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) palette.accent else palette.hairline,
+                shape = ChessMeRadii.control
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            dots.forEach { d ->
+                Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(d))
+            }
+        }
+        Text(title, style = ChessMeTypography.bodySmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun TogglePrefRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val palette = LocalChessMePalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title, style = ChessMeTypography.labelMedium, color = palette.primaryText)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent
+            )
+        )
+    }
+}

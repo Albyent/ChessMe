@@ -1,0 +1,435 @@
+package com.chessme.core.designsystem.theme
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chessme.core.coach.MoveClassification
+import com.chessme.core.database.AppPreferences
+import com.chessme.core.database.AppThemeId
+import com.chessme.core.database.BoardPaletteId
+import com.chessme.core.database.DuotoneSwatch
+import com.chessme.core.designsystem.R
+
+val NewsreaderFontFamily = FontFamily(
+    Font(R.font.newsreader, FontWeight.Normal),
+    Font(R.font.newsreader, FontWeight.Medium)
+)
+
+val InstrumentSansFontFamily = FontFamily(
+    Font(R.font.instrument_sans, FontWeight.Normal),
+    Font(R.font.instrument_sans, FontWeight.Medium),
+    Font(R.font.instrument_sans, FontWeight.SemiBold)
+)
+
+val JetBrainsMonoFontFamily = FontFamily(
+    Font(R.font.jetbrains_mono, FontWeight.Normal),
+    Font(R.font.jetbrains_mono, FontWeight.Medium)
+)
+
+@Immutable
+data class BoardColors(
+    val lightSquare: Color,
+    val darkSquare: Color,
+    val lastMoveLight: Color,
+    val lastMoveDark: Color,
+    val selectedSquare: Color,
+    val legalDot: Color,
+    val checkHighlight: Color
+)
+
+@Immutable
+data class MoveQualityColors(
+    val brilliantBg: Color = Color(0xFF1BACA6),
+    val brilliantFg: Color = Color(0xFF1F1B16),
+    val greatBg: Color = Color(0xFF5C8BB0),
+    val greatFg: Color = Color(0xFF1F1B16),
+    val bestBg: Color = Color(0xFF6D9444),
+    val bestFg: Color = Color(0xFF1F1B16),
+    val bookBg: Color = Color(0xFFA88865),
+    val bookFg: Color = Color(0xFF1F1B16),
+    val inaccuracyBg: Color = Color(0xFFF0C15C),
+    val inaccuracyFg: Color = Color(0xFF1F1B16),
+    val mistakeBg: Color = Color(0xFFE58F2A),
+    val mistakeFg: Color = Color(0xFF1F1B16),
+    val blunderBg: Color = Color(0xFFB93835),
+    val blunderFg: Color = Color(0xFFFDFBF7)
+) {
+    fun colorsFor(c: MoveClassification): Pair<Color, Color> = when (c) {
+        MoveClassification.BRILLIANT -> brilliantBg to brilliantFg
+        MoveClassification.GREAT -> greatBg to greatFg
+        MoveClassification.BEST -> bestBg to bestFg
+        MoveClassification.BOOK -> bookBg to bookFg
+        MoveClassification.GOOD -> Color(0xFF7B9A6D) to Color(0xFF1F1B16)
+        MoveClassification.INACCURACY -> inaccuracyBg to inaccuracyFg
+        MoveClassification.MISTAKE -> mistakeBg to mistakeFg
+        MoveClassification.BLUNDER, MoveClassification.MISSED_WIN -> blunderBg to blunderFg
+    }
+}
+
+@Immutable
+data class ChessMePalette(
+    val themeId: AppThemeId,
+    val isDark: Boolean,
+    val pageBackground: Color,
+    val cardSurface: Color,
+    val raisedSurface: Color,
+    val hairline: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val mutedText: Color,
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val primaryButtonBg: Color,
+    val primaryButtonFg: Color,
+    val positive: Color,
+    val negative: Color,
+    val board: BoardColors,
+    val moveQuality: MoveQualityColors = MoveQualityColors()
+)
+
+fun boardColorsFor(palette: BoardPaletteId): BoardColors = when (palette) {
+    BoardPaletteId.SAGE -> BoardColors(
+        lightSquare = Color(0xFFECE8D9),
+        darkSquare = Color(0xFF769656),
+        lastMoveLight = Color(0xFFE6DF9A),
+        lastMoveDark = Color(0xFFBAC359),
+        selectedSquare = Color(0xFF2A5C45).copy(alpha = 0.35f),
+        legalDot = Color(0xFF1F1B16).copy(alpha = 0.24f),
+        checkHighlight = Color(0xFFB93835)
+    )
+    BoardPaletteId.WALNUT -> BoardColors(
+        lightSquare = Color(0xFFE5D3B3),
+        darkSquare = Color(0xFFA67B5B),
+        lastMoveLight = Color(0xFFE8CA7E),
+        lastMoveDark = Color(0xFFC59B4E),
+        selectedSquare = Color(0xFFD99B26).copy(alpha = 0.38f),
+        legalDot = Color(0xFF141415).copy(alpha = 0.28f),
+        checkHighlight = Color(0xFFE06C68)
+    )
+    BoardPaletteId.PINE -> BoardColors(
+        lightSquare = Color(0xFFECE7DB),
+        darkSquare = Color(0xFF3F5E4B),
+        lastMoveLight = Color(0xFFDFD1B5),
+        lastMoveDark = Color(0xFF6B8568),
+        selectedSquare = Color(0xFFDFD1B5).copy(alpha = 0.42f),
+        legalDot = Color(0xFF34D399).copy(alpha = 0.72f),
+        checkHighlight = Color(0xFFE06C68)
+    )
+    BoardPaletteId.ROSE -> BoardColors(
+        lightSquare = Color(0xFFFAF0F1),
+        darkSquare = Color(0xFFC96A76),
+        lastMoveLight = Color(0xFFF3CED3),
+        lastMoveDark = Color(0xFFD88892),
+        selectedSquare = Color(0xFF8E2B38).copy(alpha = 0.30f),
+        legalDot = Color(0xFF1F1B16).copy(alpha = 0.25f),
+        checkHighlight = Color(0xFFB91C1C)
+    )
+    BoardPaletteId.CYAN -> BoardColors(
+        lightSquare = Color(0xFFEAF7F8),
+        darkSquare = Color(0xFF2B9AA8),
+        lastMoveLight = Color(0xFFC5E8EC),
+        lastMoveDark = Color(0xFF53B2BE),
+        selectedSquare = Color(0xFF155E75).copy(alpha = 0.32f),
+        legalDot = Color(0xFF0F172A).copy(alpha = 0.25f),
+        checkHighlight = Color(0xFFDC2626)
+    )
+    BoardPaletteId.OCHRE -> BoardColors(
+        lightSquare = Color(0xFFFDF8E6),
+        darkSquare = Color(0xFFD4A12A),
+        lastMoveLight = Color(0xFFF4E19F),
+        lastMoveDark = Color(0xFFE0B852),
+        selectedSquare = Color(0xFF854D0E).copy(alpha = 0.30f),
+        legalDot = Color(0xFF1F1B16).copy(alpha = 0.26f),
+        checkHighlight = Color(0xFFDC2626)
+    )
+    BoardPaletteId.GLACIER -> BoardColors(
+        lightSquare = Color(0xFFDFE8F2),
+        darkSquare = Color(0xFF5A7494),
+        lastMoveLight = Color(0xFFBCD4EE),
+        lastMoveDark = Color(0xFF6B9CE8),
+        selectedSquare = Color(0xFF6B9CE8).copy(alpha = 0.38f),
+        legalDot = Color(0xFF0E131B).copy(alpha = 0.28f),
+        checkHighlight = Color(0xFFE06C68)
+    )
+    BoardPaletteId.SLATE -> BoardColors(
+        lightSquare = Color(0xFFE2E6EC),
+        darkSquare = Color(0xFF5D6B7E),
+        lastMoveLight = Color(0xFFC8D3E1),
+        lastMoveDark = Color(0xFF798AA0),
+        selectedSquare = Color(0xFF334155).copy(alpha = 0.36f),
+        legalDot = Color(0xFF0F172A).copy(alpha = 0.28f),
+        checkHighlight = Color(0xFFDC2626)
+    )
+}
+
+fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
+    val boardColors = boardColorsFor(prefs.effectiveBoardPalette())
+    return when (prefs.appTheme) {
+        AppThemeId.PAPER_SAGE -> ChessMePalette(
+            themeId = AppThemeId.PAPER_SAGE,
+            isDark = false,
+            pageBackground = Color(0xFFF7F4EE),
+            cardSurface = Color(0xFFFDFBF7),
+            raisedSurface = Color(0xFFEFE9DF),
+            hairline = Color(0xFF1F1B16).copy(alpha = 0.09f),
+            primaryText = Color(0xFF1F1B16),
+            secondaryText = Color(0xFF5E554A),
+            mutedText = Color(0xFF7B7266),
+            accent = Color(0xFF2A5C45),
+            onAccent = Color(0xFFFDFBF7),
+            accentSoft = Color(0xFFE5EFE9),
+            primaryButtonBg = Color(0xFF2A5C45),
+            primaryButtonFg = Color(0xFFFDFBF7),
+            positive = Color(0xFF2A5C45),
+            negative = Color(0xFFB93835),
+            board = boardColors
+        )
+        AppThemeId.OBSIDIAN_AMBER -> ChessMePalette(
+            themeId = AppThemeId.OBSIDIAN_AMBER,
+            isDark = true,
+            pageBackground = Color(0xFF141415),
+            cardSurface = Color(0xFF19191B),
+            raisedSurface = Color(0xFF232325),
+            hairline = Color(0xFFEDEDED).copy(alpha = 0.09f),
+            primaryText = Color(0xFFEDEDED),
+            secondaryText = Color(0xFFA1A1A6),
+            mutedText = Color(0xFF85858B),
+            accent = Color(0xFFD99B26),
+            onAccent = Color(0xFF141415),
+            accentSoft = Color(0xFF2C2314),
+            primaryButtonBg = Color(0xFFEDEDED),
+            primaryButtonFg = Color(0xFF141415),
+            positive = Color(0xFF4CC38A),
+            negative = Color(0xFFE06C68),
+            board = boardColors
+        )
+        AppThemeId.FOREST_CHAMPAGNE -> ChessMePalette(
+            themeId = AppThemeId.FOREST_CHAMPAGNE,
+            isDark = true,
+            pageBackground = Color(0xFF111815),
+            cardSurface = Color(0xFF17201C),
+            raisedSurface = Color(0xFF1F2B26),
+            hairline = Color(0xFFECE8DE).copy(alpha = 0.09f),
+            primaryText = Color(0xFFECE8DE),
+            secondaryText = Color(0xFFA8B3AC),
+            mutedText = Color(0xFF7F8E85),
+            accent = Color(0xFFDFD1B5),
+            onAccent = Color(0xFF111815),
+            accentSoft = Color(0xFF25352E),
+            primaryButtonBg = Color(0xFFDFD1B5),
+            primaryButtonFg = Color(0xFF111815),
+            positive = Color(0xFF34D399),
+            negative = Color(0xFFE06C68),
+            board = boardColors
+        )
+        AppThemeId.POP_DUOTONE -> {
+            val accentColor = when (prefs.duotoneSwatch) {
+                DuotoneSwatch.ROSE -> Color(0xFFC96A76)
+                DuotoneSwatch.CYAN -> Color(0xFF2B9AA8)
+                DuotoneSwatch.OCHRE -> Color(0xFFB8861B)
+                DuotoneSwatch.SLATE -> Color(0xFF475569)
+            }
+            ChessMePalette(
+                themeId = AppThemeId.POP_DUOTONE,
+                isDark = false,
+                pageBackground = Color(0xFFFAFAFA),
+                cardSurface = Color(0xFFFFFFFF),
+                raisedSurface = Color(0xFFF3F4F6),
+                hairline = Color(0xFF171717).copy(alpha = 0.10f),
+                primaryText = Color(0xFF171717),
+                secondaryText = Color(0xFF525252),
+                mutedText = Color(0xFF737373),
+                accent = accentColor,
+                onAccent = Color(0xFFFFFFFF),
+                accentSoft = accentColor.copy(alpha = 0.12f),
+                primaryButtonBg = Color(0xFF171717),
+                primaryButtonFg = Color(0xFFFFFFFF),
+                positive = Color(0xFF16A34A),
+                negative = Color(0xFFDC2626),
+                board = boardColors
+            )
+        }
+        AppThemeId.MIDNIGHT_GLACIER -> ChessMePalette(
+            themeId = AppThemeId.MIDNIGHT_GLACIER,
+            isDark = true,
+            pageBackground = Color(0xFF0E131B),
+            cardSurface = Color(0xFF141B26),
+            raisedSurface = Color(0xFF1C2636),
+            hairline = Color(0xFFEEF0F5).copy(alpha = 0.09f),
+            primaryText = Color(0xFFEEF0F5),
+            secondaryText = Color(0xFFA3A9B8),
+            mutedText = Color(0xFF7A8296),
+            accent = Color(0xFF6B9CE8),
+            onAccent = Color(0xFF0E131B),
+            accentSoft = Color(0xFF1B2B45),
+            primaryButtonBg = Color(0xFFEEF0F5),
+            primaryButtonFg = Color(0xFF0E131B),
+            positive = Color(0xFF4CC38A),
+            negative = Color(0xFFE5484D),
+            board = boardColors
+        )
+    }
+}
+
+val LocalChessMePalette = staticCompositionLocalOf { buildChessMePalette(AppPreferences()) }
+
+object ChessMeTypography {
+    val displayMobile = TextStyle(
+        fontFamily = NewsreaderFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.3).sp
+    )
+    val headlineLarge = TextStyle(
+        fontFamily = NewsreaderFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 23.sp,
+        lineHeight = 29.sp,
+        letterSpacing = (-0.2).sp
+    )
+    val headlineMedium = TextStyle(
+        fontFamily = NewsreaderFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.1).sp
+    )
+    val sectionTitle = TextStyle(
+        fontFamily = InstrumentSansFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 17.sp,
+        lineHeight = 22.sp
+    )
+    val titleMedium = TextStyle(
+        fontFamily = InstrumentSansFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 15.sp,
+        lineHeight = 21.sp
+    )
+    val bodyMedium = TextStyle(
+        fontFamily = InstrumentSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
+    )
+    val bodySmall = TextStyle(
+        fontFamily = InstrumentSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 17.sp
+    )
+    val labelMedium = TextStyle(
+        fontFamily = InstrumentSansFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp
+    )
+    val monoMedium = TextStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontFeatureSettings = "tnum"
+    )
+    val monoSmall = TextStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        fontFeatureSettings = "tnum"
+    )
+    val clockLarge = TextStyle(
+        fontFamily = JetBrainsMonoFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        fontFeatureSettings = "tnum"
+    )
+}
+
+object ChessMeRadii {
+    val keycap = RoundedCornerShape(4.dp)
+    val tag = RoundedCornerShape(6.dp)
+    val control = RoundedCornerShape(8.dp)
+    val cta = RoundedCornerShape(10.dp)
+    val card = RoundedCornerShape(14.dp)
+}
+
+@Composable
+fun ChessMeTheme(
+    preferences: AppPreferences = AppPreferences(),
+    content: @Composable () -> Unit
+) {
+    val palette = buildChessMePalette(preferences)
+    val m3Scheme = if (palette.isDark) {
+        darkColorScheme(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            background = palette.pageBackground,
+            onBackground = palette.primaryText,
+            surface = palette.cardSurface,
+            onSurface = palette.primaryText,
+            surfaceVariant = palette.raisedSurface,
+            onSurfaceVariant = palette.secondaryText,
+            outline = palette.hairline,
+            error = palette.negative
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.accent,
+            onPrimary = palette.onAccent,
+            background = palette.pageBackground,
+            onBackground = palette.primaryText,
+            surface = palette.cardSurface,
+            onSurface = palette.primaryText,
+            surfaceVariant = palette.raisedSurface,
+            onSurfaceVariant = palette.secondaryText,
+            outline = palette.hairline,
+            error = palette.negative
+        )
+    }
+
+    val m3Typography = Typography(
+        displaySmall = ChessMeTypography.displayMobile,
+        headlineMedium = ChessMeTypography.headlineLarge,
+        headlineSmall = ChessMeTypography.headlineMedium,
+        titleLarge = ChessMeTypography.sectionTitle,
+        titleMedium = ChessMeTypography.titleMedium,
+        bodyLarge = ChessMeTypography.bodyMedium,
+        bodyMedium = ChessMeTypography.bodyMedium,
+        bodySmall = ChessMeTypography.bodySmall,
+        labelLarge = ChessMeTypography.labelMedium,
+        labelMedium = ChessMeTypography.labelMedium,
+        labelSmall = ChessMeTypography.monoSmall
+    )
+
+    CompositionLocalProvider(LocalChessMePalette provides palette) {
+        MaterialTheme(
+            colorScheme = m3Scheme,
+            typography = m3Typography,
+            shapes = Shapes(
+                extraSmall = ChessMeRadii.keycap,
+                small = ChessMeRadii.control,
+                medium = ChessMeRadii.cta,
+                large = ChessMeRadii.card
+            ),
+            content = content
+        )
+    }
+}
