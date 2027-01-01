@@ -1,5 +1,6 @@
 package com.chessme.core.coach
 
+import com.chessme.core.chess.ChessGame
 import com.chessme.core.chess.Color
 import com.chessme.core.chess.Position
 import com.chessme.core.chess.SanCodec
@@ -9,6 +10,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoachEngineTest {
+
+    @Test
+    fun openingOnlyAndEmptyReviewsDoNotInventScoresEvenFromLegacyJson() = runTest {
+        val game = ChessGame().playSan("e4").playSan("c5")
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        for (moves in listOf(emptyList(), game.moves)) {
+            val report = GameReviewEngine().reviewGame(Position.INITIAL, moves,
+                openingLookup = { "Opening" }, evaluatePosition = { listOf(CoachPvCandidate(emptyList(), 0)) })
+            assertEquals(moves.size, report.moves.size)
+            assertTrue(report.moves.all { it.classification == MoveClassification.BOOK })
+            val saved = json.encodeToString(GameReviewReport.serializer(), report)
+            assertTrue(!saved.contains("estimatedWhiteElo"))
+            val legacy = saved.replaceFirst("{", """{"whiteAccuracy":100.0,"estimatedWhiteElo":2640,"blackAccuracy":100.0,"estimatedBlackElo":2640,""")
+            for (review in listOf(report, json.decodeFromString(GameReviewReport.serializer(), legacy))) {
+                assertEquals(null, review.whiteAccuracy)
+                assertEquals(null, review.blackAccuracy)
+            }
+        }
+    }
+
+    @Test
+    fun onlyScoreTheSideThatPlayedOutsideTheBook() = runTest {
+        val game = ChessGame().playSan("e4").playSan("c5").playSan("a3")
+        val report = GameReviewEngine().reviewGame(Position.INITIAL, game.moves,
+            openingLookup = { if (it == game.currentPosition.positionKey()) null else "Opening" },
+            evaluatePosition = { listOf(CoachPvCandidate(emptyList(), if (it == game.currentPosition.toFen()) -100 else 0)) })
+        assertTrue(report.moves.last().accuracy < 100.0)
+        assertEquals(report.moves.last().accuracy, report.whiteAccuracy)
+        assertEquals(null, report.blackAccuracy)
+    }
+
+    @Test
+    fun missingAnalysisCannotBeScoredAsAnEqualPosition() = runTest {
+        val game = ChessGame().playSan("e4")
+        val error = runCatching {
+            GameReviewEngine().reviewGame(Position.INITIAL, game.moves,
+                evaluatePosition = { if (it == Position.INITIAL.toFen()) listOf(CoachPvCandidate(emptyList(), 0)) else emptyList() })
+        }.exceptionOrNull()
+        assertTrue(error is GameReviewEngine.EvaluationUnavailable)
+    }
+
 
     @Test
     fun detectsKnightForkOnKingAndQueen() {

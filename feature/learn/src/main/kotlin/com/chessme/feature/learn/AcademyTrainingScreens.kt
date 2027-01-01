@@ -5,12 +5,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -33,6 +35,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.chessme.core.database.KnightRoute
+import com.chessme.core.database.VisionTask
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,8 +46,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chessme.core.chess.Color as ChessColor
@@ -65,6 +74,10 @@ import com.chessme.core.designsystem.board.SquareHighlight
 import com.chessme.core.designsystem.board.SquareHighlightKind
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
 import com.chessme.core.designsystem.components.ChessMeIconButton
+import com.chessme.core.designsystem.components.chessSessionWidth
+import com.chessme.core.designsystem.components.ChessMeBoardActions
+import com.chessme.core.designsystem.components.ChessMeScreenHeader
+import com.chessme.core.designsystem.components.ChessMeTextButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
@@ -74,6 +87,7 @@ import com.chessme.core.designsystem.media.BoardFeedbackController
 import com.chessme.core.designsystem.media.BoardSoundEvent
 import com.chessme.core.designsystem.theme.ChessMeRadii
 import com.chessme.core.designsystem.theme.ChessMeTypography
+import com.chessme.core.designsystem.theme.ChessMeSpacing
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -92,6 +106,7 @@ import kotlin.random.Random
  */
 @Composable
 fun BoardVisionGymScreen(
+    contentRepo: ContentDatabaseRepository,
     journalRepo: UserJournalRepository,
     feedback: BoardFeedbackController,
     preferences: AppPreferences,
@@ -99,41 +114,38 @@ fun BoardVisionGymScreen(
     onBack: () -> Unit
 ) {
     val palette = LocalChessMePalette.current
-    var modeIdx by remember { mutableIntStateOf(0) } // 0=Coords, 1=Safety, 2=Knight, 3=Mental
+    var modeIdx by rememberSaveable { mutableIntStateOf(0) } // 0=Coords, 1=Safety, 2=Knight, 3=Mental
     val visionStats = remember(revision) { journalRepo.getVisionStats() }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .chessSessionWidth()
             .background(palette.pageBackground)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = ChessMeSpacing.page)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ChessMeIconButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Board Vision Gym", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Train raw board sight & calculation muscle", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ChessMeScreenHeader("Board Vision Gym", onBack)
+
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            val columns = if (maxWidth < 254.dp * LocalDensity.current.fontScale) 2 else 4
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Coords", "Threats", "Knight", "Mental").chunked(columns).forEachIndexed { row, labels ->
+                    val offset = row * columns
+                    ChessMeSegmentedControl(
+                        options = labels,
+                        selectedIndex = modeIdx - offset,
+                        onSelected = { modeIdx = offset + it }
+                    )
+                }
             }
         }
 
-        ChessMeSegmentedControl(
-            options = listOf("Coords", "Threats", "Knight", "Mental"),
-            selectedIndex = modeIdx,
-            onSelected = { modeIdx = it },
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
         when (modeIdx) {
             0 -> CoordinateBlitzDrill(journalRepo, feedback, preferences, visionStats["coords"]?.bestScore ?: 0)
-            1 -> ThreatScannerDrill(journalRepo, feedback, preferences, visionStats["threats"]?.bestScore ?: 0)
-            2 -> KnightPathDrill(journalRepo, feedback, preferences, visionStats["knight"]?.bestScore ?: 0)
-            else -> MentalCalcDrill(journalRepo, feedback, preferences, visionStats["mental"]?.bestScore ?: 0)
+            1 -> ScanDrill(remember { contentRepo.visionTasks(false) }, journalRepo, feedback, preferences, false)
+            2 -> KnightPathDrill(remember { contentRepo.knightRoutes() }, journalRepo, feedback, preferences, visionStats["knight"]?.bestScore ?: 0)
+            else -> ScanDrill(remember { contentRepo.visionTasks(true) }, journalRepo, feedback, preferences, true)
         }
     }
 }
@@ -152,7 +164,7 @@ private fun CoordinateBlitzDrill(
     var askColorMode by remember { mutableStateOf(false) }
     var targetSq by remember { mutableStateOf(Square.fromAlgebraic("e4")!!) }
     var flashHighlight by remember { mutableStateOf<List<SquareHighlight>>(emptyList()) }
-    var statusMsg by remember { mutableStateOf("Tap the target square fast — coordinates hidden so your sight becomes automatic.") }
+    var statusMsg by remember { mutableStateOf("") }
 
     fun nextTarget() {
         targetSq = Square.of(Random.nextInt(8), Random.nextInt(8))
@@ -163,7 +175,7 @@ private fun CoordinateBlitzDrill(
         if (secondsLeft <= 0) {
             running = false
             journalRepo.recordVisionDrill("coords", score)
-            statusMsg = "Time's up! Scored $score in 30s (Best: ${maxOf(score, bestScore)})."
+            statusMsg = "Time’s up. You scored $score in 30 seconds."
             feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
             return@LaunchedEffect
         }
@@ -177,15 +189,19 @@ private fun CoordinateBlitzDrill(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
-                    text = if (running) (if (askColorMode) "Color of ${targetSq.toAlgebraic()}?" else "Tap ${targetSq.toAlgebraic()}") else "Coordinate & Color Blitz",
-                    style = ChessMeTypography.headlineLarge,
+                    text = when {
+                        !running -> if (askColorMode) "Square colors" else "Find the square"
+                        askColorMode -> "Color of ${targetSq.toAlgebraic()}?"
+                        else -> "Tap ${targetSq.toAlgebraic()}"
+                    },
+                    style = ChessMeTypography.headlineMedium,
                     color = palette.accent
                 )
                 Text("Score $score · Best $bestScore", style = ChessMeTypography.monoSmall, color = palette.secondaryText)
             }
-            Text("${secondsLeft}s", style = ChessMeTypography.clockLarge, color = palette.primaryText)
+            Text("${secondsLeft}s", style = ChessMeTypography.clockLarge, color = palette.primaryText, softWrap = false)
         }
     }
 
@@ -196,8 +212,7 @@ private fun CoordinateBlitzDrill(
         hatchedDarkSquares = preferences.hatchedDarkSquares,
         coordinatesMode = CoordinatesMode.OFF,
         squareHighlights = flashHighlight,
-        onSquareTapped = { tapped ->
-            if (!running || askColorMode) return@ChessBoard
+        onSquareTapped = if (!running || askColorMode) null else { tapped ->
             if (tapped == targetSq) {
                 score++
                 flashHighlight = listOf(SquareHighlight(tapped, SquareHighlightKind.KEY_SQUARE))
@@ -227,7 +242,7 @@ private fun CoordinateBlitzDrill(
                     }
                     nextTarget()
                 },
-                modifier = Modifier.weight(1f).height(46.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             )
             ChessMeSecondaryButton(
                 text = "Dark square",
@@ -240,141 +255,167 @@ private fun CoordinateBlitzDrill(
                     }
                     nextTarget()
                 },
-                modifier = Modifier.weight(1f).height(46.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
             )
         }
     }
 
-    Text(statusMsg, style = ChessMeTypography.bodySmall, color = palette.secondaryText, modifier = Modifier.padding(bottom = 10.dp))
+    val instruction = if (askColorMode) "Choose the color of the named square."
+        else "Tap the named square. The board labels are hidden."
+    Text(statusMsg.ifEmpty { instruction }, style = ChessMeTypography.bodySmall, color = palette.secondaryText,
+        modifier = Modifier.padding(bottom = 10.dp))
 
     Row(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ChessMePrimaryButton(
-            text = if (running) "Restart 30s" else "Start 30s blitz",
+            text = if (running) "Restart" else "Start 30s",
             onClick = {
                 score = 0
                 secondsLeft = 30
                 flashHighlight = emptyList()
                 nextTarget()
                 running = true
-                statusMsg = "Stay sharp — trust your visual memory!"
+                statusMsg = ""
             },
             modifier = Modifier.weight(1.3f)
         )
         ChessMeSecondaryButton(
             text = if (askColorMode) "Tap mode" else "Color mode",
-            onClick = { askColorMode = !askColorMode; flashHighlight = emptyList() },
-            modifier = Modifier.weight(1f).height(46.dp)
+            onClick = { askColorMode = !askColorMode; flashHighlight = emptyList(); statusMsg = "" },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
         )
     }
 }
 
-private data class ThreatScenario(
-    val fen: String,
-    val prompt: String,
-    val targetSquare: String,
-    val explanation: String
-)
-
-private val CLEAN_THREAT_SCENARIOS = listOf(
-    ThreatScenario("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "Tap the weakest square in Black's camp — guarded ONLY by Black's king.", "f7", "f7 is defended only by the Black king. Every Italian/Fried Liver attack targets f7."),
-    ThreatScenario("r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4", "Black just played ...Nf6! Tap the UNDEFENDED White pawn Black is threatening to capture for free.", "e4", "Your e4 pawn has ZERO defenders! Scanning opponent threats before moving cures 80% of 600-Elo blunders."),
-    ThreatScenario("rnbqk2r/ppp2ppp/3p1n2/2b1p3/2B1P3/2NP4/PPP2PPP/R1BQK1NR w KQkq - 0 5", "Loose Pieces Drop Off! Tap the Black minor piece that has ZERO defenders right now.", "c5", "Black's c5 bishop is completely undefended — always scan for undefended enemy pieces to create forks and double attacks."),
-    ThreatScenario("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/3P1N2/PPP2PPP/RNBQ1RK1 b kq - 0 5", "Prophylaxis scan: tap the square where Black's c8 bishop wants to pin White's f3 knight.", "g4", "...Bg4 pins your knight to your queen. Playing h3 stops it before it happens."),
-    ThreatScenario("r2qkb1r/ppp2ppp/2n1bn2/3pp3/4P3/2N2N2/PPPPBPPP/R1BQK2R w KQkq - 0 6", "Tap the central pawn currently attacked TWICE by Black and defended ONLY ONCE by White.", "e4", "d5 and f6 both attack e4, while only your c3 knight defends it! Counting attackers vs. defenders saves pawns every game."),
-    ThreatScenario("3r2k1/5ppp/8/8/8/8/5PPP/3QR1K1 w - - 0 1", "Back-rank scan: tap the square Black's king is trapped behind — the mating target!", "d8", "Black's king on g8 has zero escape squares (no luft), so 1. Qxd8# delivers instant checkmate on d8!")
-)
-
 @Composable
-private fun ThreatScannerDrill(
-    journalRepo: UserJournalRepository,
-    feedback: BoardFeedbackController,
-    preferences: AppPreferences,
-    bestScore: Int
+private fun ScanDrill(
+    tasks: List<VisionTask>, journal: UserJournalRepository, feedback: BoardFeedbackController,
+    prefs: AppPreferences, mental: Boolean
 ) {
     val palette = LocalChessMePalette.current
-    var idx by remember { mutableIntStateOf(0) }
-    var solvedCount by remember { mutableIntStateOf(0) }
-    var answered by remember { mutableStateOf(false) }
-    var feedbackMsg by remember { mutableStateOf("") }
-    var highlights by remember { mutableStateOf<List<SquareHighlight>>(emptyList()) }
-    val sc = CLEAN_THREAT_SCENARIOS[idx % CLEAN_THREAT_SCENARIOS.size]
-    val pos = remember(sc.fen) { Position.fromFen(sc.fen).getOrDefault(Position.INITIAL) }
-
-    HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Safety & Threat Scanner", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                Text("${idx + 1}/${CLEAN_THREAT_SCENARIOS.size} · Score $solvedCount (Best $bestScore)", style = ChessMeTypography.monoSmall, color = palette.accent)
-            }
-            Text(sc.prompt, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
-        }
+    val mode = if (mental) "mental" else "threats"
+    var index by rememberSaveable(mode) { mutableIntStateOf(0) }
+    var score by rememberSaveable(mode) { mutableIntStateOf(0) }
+    if (tasks.isEmpty()) {
+        Text("Exercises unavailable. Reopen the gym to try again.", color = palette.primaryText)
+        return
     }
-
-    ChessBoard(
-        position = pos,
-        interactive = !answered,
-        pieceSet = preferences.pieceSet,
-        hatchedDarkSquares = preferences.hatchedDarkSquares,
-        coordinatesMode = preferences.coordinatesMode,
-        squareHighlights = highlights,
-        onSquareTapped = { tapped ->
-            if (answered) return@ChessBoard
-            val target = Square.fromAlgebraic(sc.targetSquare)!!
-            if (tapped == target) {
-                solvedCount++
-                answered = true
-                highlights = listOf(SquareHighlight(target, SquareHighlightKind.KEY_SQUARE))
-                feedbackMsg = "Spot on! ${sc.explanation}"
-                feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-            } else {
-                highlights = listOf(SquareHighlight(tapped, SquareHighlightKind.WEAK_TARGET))
-                feedbackMsg = "Not ${tapped.toAlgebraic()} — scan undefended pieces and direct attacks again!"
-                feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-            }
-        }
-    )
-
-    if (feedbackMsg.isNotBlank()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        HairlineCard {
-            Text(feedbackMsg, style = ChessMeTypography.bodyMedium, color = palette.primaryText, modifier = Modifier.padding(12.dp))
-        }
+    if (index >= tasks.size) {
+        Text("$score of ${tasks.size} solved independently", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+        Text("Best score · ${journal.getVisionStats()[mode]?.bestScore ?: 0}", color = palette.secondaryText)
+        Spacer(Modifier.height(16.dp))
+        ChessMePrimaryButton("Practice again", onClick = { score = 0; index = 0 })
+        return
     }
-
-    Spacer(modifier = Modifier.height(10.dp))
-    ChessMePrimaryButton(
-        text = if (idx + 1 < CLEAN_THREAT_SCENARIOS.size) "Next scan →" else "Finish & save score",
-        enabled = answered,
-        onClick = {
-            if (idx + 1 < CLEAN_THREAT_SCENARIOS.size) {
-                idx++
-                answered = false
-                feedbackMsg = ""
-                highlights = emptyList()
-            } else {
-                journalRepo.recordVisionDrill("threats", solvedCount)
-                idx = 0
-                solvedCount = 0
-                answered = false
-                highlights = emptyList()
-                feedbackMsg = "Saved! Run again anytime to sharpen blunder immunity."
+    val task = tasks[index]
+    var assisted by rememberSaveable(task.id) { mutableStateOf(false) }
+    var answered by rememberSaveable(task.id) { mutableStateOf(false) }
+    var wrong by rememberSaveable(task.id) { mutableStateOf("") }
+    var ply by rememberSaveable(task.id) { mutableIntStateOf(0) }
+    val line = remember(task) {
+        val start = Position.fromFen(task.fen).getOrThrow()
+        task.movesUci.runningFold(start) { pos, u -> pos.makeMove(requireNotNull(pos.findLegalUciMove(u))) }
+    }
+    val goal = Square.fromAlgebraic(task.target)!!
+    val side = if (line.first().sideToMove == ChessColor.WHITE) "White" else "Black"
+    val isMove = task.kind in setOf("pin","mate")
+    val showStart = task.kind in setOf("block","loose")
+    val answerPly = if (showStart) 0 else line.lastIndex
+    val label = when {
+        answered && ply > 0 -> "After " + SanCodec.toSan(line[ply-1], line[ply-1].findLegalUciMove(task.movesUci[ply-1])!!)
+        answered -> "Starting position"
+        mental -> "Visualize the line"
+        isMove -> "$side to move"
+        else -> "Study the position"
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+        Text(label, style = ChessMeTypography.bodySmall, color = palette.accent, modifier = Modifier.weight(1f))
+        Text("${index + 1}/${tasks.size} · Score $score", style = ChessMeTypography.monoSmall, color = palette.secondaryText)
+    }
+    Spacer(Modifier.height(4.dp))
+    if (mental) {
+        val shown = if (task.kind == "finish") task.movesUci.dropLast(1) else task.movesUci
+        Text(shown.mapIndexed { i, u ->
+            val b = line[i]
+            (if (b.sideToMove == ChessColor.WHITE) "${b.fullMoveNumber}. " else "") + SanCodec.toSan(b, b.findLegalUciMove(u)!!)
+        }.joinToString(" "), style = ChessMeTypography.titleMedium, color = palette.accent)
+    }
+    Text(task.prompt, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+    Spacer(Modifier.height(ChessMeSpacing.gap))
+    val final = answered && ply == answerPly
+    val marks = buildList {
+        if (final) {
+            add(SquareHighlight(goal, SquareHighlightKind.KEY_SQUARE))
+            task.evidence.forEach { add(SquareHighlight(Square.fromAlgebraic(it)!!, SquareHighlightKind.STRATEGIC_ZONE)) }
+        } else if (!answered && wrong.isNotEmpty()) add(SquareHighlight(Square.fromAlgebraic(wrong)!!, SquareHighlightKind.WEAK_TARGET))
+    }
+    val arrows = when {
+        final && task.kind == "pin" -> listOf(BoardArrow(goal.index, Square.fromAlgebraic("d1")!!.index, ArrowKind.PIN_RAY))
+        final && task.kind in setOf("attack","count") -> task.evidence.map { BoardArrow(Square.fromAlgebraic(it)!!.index,goal.index,ArrowKind.CANDIDATE) }
+        else -> emptyList()
+    }
+    ChessBoard(position = line[ply], interactive = !answered, pieceSet = prefs.pieceSet,
+        coordinatesMode = prefs.coordinatesMode, hatchedDarkSquares = prefs.hatchedDarkSquares,
+        squareHighlights = marks, arrows = arrows,
+        lastMove = if (ply == 0) null else line[ply-1].findLegalUciMove(task.movesUci[ply-1])!!.let { it.from to it.to },
+        onSquareTapped = if (answered) null else { sq ->
+            if (!answered) {
+                if (sq == goal) {
+                    if (!assisted) score++
+                    answered = true
+                    ply = answerPly
+                    feedback.play(BoardSoundEvent.CHECK, prefs.soundEnabled, prefs.hapticsEnabled)
+                } else {
+                    wrong = sq.toAlgebraic()
+                    assisted = true
+                    feedback.play(BoardSoundEvent.ERROR, prefs.soundEnabled, prefs.hapticsEnabled)
+                }
             }
-        },
-        modifier = Modifier.padding(bottom = 18.dp)
-    )
+        })
+    Spacer(Modifier.height(ChessMeSpacing.gap))
+    if (answered) {
+        Column(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(if (assisted) "With help · ${task.target}" else "Correct · ${task.target}",
+                style = ChessMeTypography.titleMedium, color = palette.accent)
+            Text(when {
+                final -> task.explanation
+                showStart && task.kind == "block" -> "After …d6 the bishop can reach g4 on a later turn if the diagonal stays open."
+                showStart -> "After d3, the pawn on d3 protects e4."
+                else -> "Move $ply of ${line.lastIndex}. Trace the line on the board."
+            }, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+        }
+        Spacer(Modifier.height(ChessMeSpacing.gap))
+        val nextLabel = if (index == tasks.lastIndex) "Finish" else "Next"
+        val advance: () -> Unit = {
+            if (index == tasks.lastIndex) journal.recordVisionDrill(mode, score)
+            index++
+        }
+        if (line.size > 1) ChessMeBoardActions(
+            primary = { ChessMePrimaryButton(nextLabel, advance, it) },
+            secondary = {
+                ChessMeTextButton(when {
+                    showStart && final -> if (task.kind == "block") "Show …d6" else "Show d3"
+                    showStart -> "Go back"
+                    final -> "Replay"
+                    else -> "Step"
+                }, onClick = { ply = (ply + 1) % line.size }, modifier = it)
+            }
+        ) else ChessMePrimaryButton(nextLabel, advance)
+    } else if (assisted) {
+        Text(if (wrong.isEmpty()) task.hint else "Check $wrong again. ${task.hint}",
+            style = ChessMeTypography.bodyMedium, color = palette.primaryText,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        ChessMeTextButton("Show answer", onClick = { answered = true; ply = answerPly })
+    } else ChessMeTextButton("Hint", onClick = { assisted = true })
+    Spacer(Modifier.height(24.dp))
 }
-
-private data class KnightPuzzle(val startSq: String, val targetSq: String, val parHops: Int, val blockedSq: String?)
-private val KNIGHT_PUZZLES = listOf(
-    KnightPuzzle("b1", "e5", 3, "c3"),
-    KnightPuzzle("g1", "d6", 4, "f3"),
-    KnightPuzzle("a1", "e4", 3, "c2"),
-    KnightPuzzle("h1", "d5", 4, "f2"),
-    KnightPuzzle("c3", "g7", 4, "e4")
-)
 
 @Composable
 private fun KnightPathDrill(
+    routes: List<KnightRoute>,
     journalRepo: UserJournalRepository,
     feedback: BoardFeedbackController,
     preferences: AppPreferences,
@@ -382,7 +423,7 @@ private fun KnightPathDrill(
 ) {
     val palette = LocalChessMePalette.current
     var puzzleIdx by remember { mutableIntStateOf(0) }
-    val p = KNIGHT_PUZZLES[puzzleIdx % KNIGHT_PUZZLES.size]
+    val p = routes[puzzleIdx % routes.size]
     var knightSq by remember(puzzleIdx) { mutableStateOf(Square.fromAlgebraic(p.startSq)!!) }
     var hops by remember(puzzleIdx) { mutableIntStateOf(0) }
     var solved by remember(puzzleIdx) { mutableStateOf(false) }
@@ -396,7 +437,7 @@ private fun KnightPathDrill(
             Square.fromAlgebraic("h8")!! to Piece.WHITE_KING,
             knightSq to Piece.WHITE_KNIGHT
         )
-        if (blockedSq != null) map[blockedSq] = Piece.BLACK_PAWN
+        // Blocked squares are geometry constraints, not capturable pieces.
         Position.fromBoard(map, ChessColor.WHITE)
     }
 
@@ -408,12 +449,12 @@ private fun KnightPathDrill(
     HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Knight Pathfinding", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                Text("Hops: $hops (Par ${p.parHops}) · Best $bestScore", style = ChessMeTypography.monoSmall, color = palette.accent)
+                Text("Knight routes", modifier = Modifier.weight(1f), style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                Text("Best · $bestScore", style = ChessMeTypography.monoSmall, color = palette.accent)
             }
             Text(
-                text = if (solved) "Reached ${p.targetSq} in $hops hops! Knight routes are pure geometry."
-                else "Jump the White knight from ${knightSq.toAlgebraic()} to ${p.targetSq} (green) without landing on the blocked red square.",
+                text = if (solved) "Reached ${p.targetSq} in $hops hops. Shortest path · ${p.parHops}."
+                else "From ${knightSq.toAlgebraic()} reach ${p.targetSq}. Avoid ${p.blockedSq}, a8 and h8. Hops · $hops   Shortest · ${p.parHops}",
                 style = ChessMeTypography.bodySmall,
                 color = palette.secondaryText
             )
@@ -427,12 +468,12 @@ private fun KnightPathDrill(
         hatchedDarkSquares = preferences.hatchedDarkSquares,
         coordinatesMode = preferences.coordinatesMode,
         squareHighlights = highlights,
-        onSquareTapped = { tapped ->
+        onSquareTapped = if (solved) null else hop@{ tapped ->
             val kingA8 = Square.fromAlgebraic("a8")!!
             val kingH8 = Square.fromAlgebraic("h8")!!
-            if (solved || tapped == blockedSq || tapped == kingA8 || tapped == kingH8) {
+            if (tapped == blockedSq || tapped == kingA8 || tapped == kingH8) {
                 feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                return@ChessBoard
+                return@hop
             }
             val df = abs(tapped.file - knightSq.file)
             val dr = abs(tapped.rank - knightSq.rank)
@@ -457,8 +498,8 @@ private fun KnightPathDrill(
     Row(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ChessMeSecondaryButton(
             text = "Reset",
-            onClick = { knightSq = Square.fromAlgebraic(p.startSq)!!; hops = 0; solved = false },
-            modifier = Modifier.weight(1f).height(46.dp)
+            onClick = { knightSq = Square.fromAlgebraic(p.startSq)!!; hops = 0; solved = false; if (cleared > puzzleIdx) cleared = puzzleIdx },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
         )
         ChessMePrimaryButton(
             text = "Next route →",
@@ -467,111 +508,6 @@ private fun KnightPathDrill(
             modifier = Modifier.weight(1.4f)
         )
     }
-}
-
-private data class MentalCalcExercise(
-    val fen: String,
-    val sequenceText: String,
-    val question: String,
-    val answerSquare: String,
-    val explanation: String
-)
-
-private val MENTAL_CALC_EXERCISES = listOf(
-    MentalCalcExercise(
-        "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
-        "Visualize: 1. Ng5 d5 2. exd5 Nxd5 3. Nxf7 Kxf7 4. Qf3+",
-        "Without moving pieces: tap the square of the pinned Black knight attacked by both Qf3 and Bc4!",
-        "d5",
-        "After 4. Qf3+, the White queen attacks both the f7 king AND the d5 knight — classic Fried Liver visualization!"
-    ),
-    MentalCalcExercise(
-        "3r2k1/5ppp/8/8/3q4/8/2Q2PPP/3R2K1 w - - 0 1",
-        "Visualize: 1. Rxd4 Rxd4 2. Qc8+ Rd8 3. Qxd8#",
-        "After 1. Rxd4!! deflects Black's rook off the 8th rank and 2. Qc8+ Rd8, tap the exact square where your Queen delivers checkmate!",
-        "d8",
-        "Deflection visualized 3 moves ahead: 1. Rxd4!! pulls Black's overloaded rook off the 8th rank, forcing 2. Qc8+ Rd8 3. Qxd8#!"
-    ),
-    MentalCalcExercise(
-        "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
-        "Visualize: 1. Nxe5 Nxe5 2. d4",
-        "After 2. d4, your pawn forks TWO Black pieces — tap the square of the Black bishop being forked!",
-        "c5",
-        "The center-fork trick (Nxe5 Nxe5 d4) forks both the e5 knight and c5 bishop, instantly winning your piece back with central control."
-    ),
-    MentalCalcExercise(
-        "6k1/5ppp/8/8/8/3B4/5PPP/3Q2K1 w - - 0 1",
-        "Visualize: 1. Bxh7+ Kxh7 2. Qh5+ Kg8",
-        "In this Greek Gift calculation, after 1. Bxh7+ Kxh7 2. Qh5+ Kg8, tap the square the White bishop originally sacrificed on!",
-        "h7",
-        "Tracking piece removals mentally (h7 pawn gone, king dragged to h7 then back to g8) is the heart of 3-ply GM calculation."
-    )
-)
-
-@Composable
-private fun MentalCalcDrill(
-    journalRepo: UserJournalRepository,
-    feedback: BoardFeedbackController,
-    preferences: AppPreferences,
-    bestScore: Int
-) {
-    val palette = LocalChessMePalette.current
-    var idx by remember { mutableIntStateOf(0) }
-    var solved by remember { mutableStateOf(false) }
-    var score by remember { mutableIntStateOf(0) }
-    var msg by remember { mutableStateOf("") }
-    var highlights by remember { mutableStateOf<List<SquareHighlight>>(emptyList()) }
-    val ex = MENTAL_CALC_EXERCISES[idx % MENTAL_CALC_EXERCISES.size]
-    val pos = remember(ex.fen) { Position.fromFen(ex.fen).getOrDefault(Position.INITIAL) }
-
-    HairlineCard(modifier = Modifier.padding(bottom = 10.dp), accentBorder = palette.accent.copy(alpha = 0.45f)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Mental Calculation Ladder", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                Text("${idx + 1}/${MENTAL_CALC_EXERCISES.size} · Best $bestScore", style = ChessMeTypography.monoSmall, color = palette.accent)
-            }
-            Text(ex.sequenceText, style = ChessMeTypography.monoMedium, color = palette.accent)
-            Text(ex.question, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
-        }
-    }
-
-    ChessBoard(
-        position = pos,
-        interactive = !solved,
-        pieceSet = preferences.pieceSet,
-        hatchedDarkSquares = preferences.hatchedDarkSquares,
-        coordinatesMode = preferences.coordinatesMode,
-        squareHighlights = highlights,
-        onSquareTapped = { tapped ->
-            if (solved) return@ChessBoard
-            val ans = Square.fromAlgebraic(ex.answerSquare)!!
-            if (tapped == ans) {
-                solved = true
-                score++
-                journalRepo.recordVisionDrill("mental", score)
-                highlights = listOf(SquareHighlight(ans, SquareHighlightKind.KEY_SQUARE))
-                msg = "Correct! ${ex.explanation}"
-                feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-            } else {
-                highlights = listOf(SquareHighlight(tapped, SquareHighlightKind.WEAK_TARGET))
-                msg = "Not ${tapped.toAlgebraic()} — replay the sequence slowly in your mind's eye!"
-                feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-            }
-        }
-    )
-
-    if (msg.isNotBlank()) {
-        Spacer(modifier = Modifier.height(10.dp))
-        HairlineCard { Text(msg, style = ChessMeTypography.bodySmall, color = palette.primaryText, modifier = Modifier.padding(12.dp)) }
-    }
-
-    Spacer(modifier = Modifier.height(10.dp))
-    ChessMePrimaryButton(
-        text = "Next mental puzzle →",
-        enabled = solved,
-        onClick = { idx++; solved = false; msg = ""; highlights = emptyList() },
-        modifier = Modifier.padding(bottom = 18.dp)
-    )
 }
 
 /**
@@ -678,7 +614,7 @@ fun PlacementDiagnosticScreen(
     ) {
         Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChessMeIconButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", onClick = onBack)
-            Text("GM Placement Diagnostic", style = ChessMeTypography.headlineMedium, color = palette.primaryText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Find your level", style = ChessMeTypography.headlineMedium, color = palette.primaryText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!finished && questions.isNotEmpty()) {
                 Text("${qIdx + 1}/${questions.size}", style = ChessMeTypography.monoSmall, color = palette.accent)
             }
@@ -697,7 +633,7 @@ fun PlacementDiagnosticScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Diagnostic complete", style = ChessMeTypography.headlineLarge, color = palette.primaryText)
                     Text(
-                        "Score: $correctCount / ${questions.size} · Est. ${est.estimatedElo} ± ${est.confidenceMargin} Elo",
+                        "Score $correctCount / ${questions.size} · Placement ${est.estimatedElo}",
                         style = ChessMeTypography.monoMedium,
                         color = palette.accent
                     )
@@ -713,12 +649,12 @@ fun PlacementDiagnosticScreen(
                         HairlineDivider()
                     }
                     Text(
-                        "Recommended starting point: Tier ${est.recommendedTier} (${tierLabel(est.recommendedTier)}). All 6 Tiers remain open anytime, and your Learn hub Roadmap is now tuned to your level.",
+                        "Start with Tier ${est.recommendedTier} (${tierLabel(est.recommendedTier)}). All tiers stay open. Placement leaves your playing and puzzle ratings unchanged.",
                         style = ChessMeTypography.bodyMedium,
                         color = palette.secondaryText
                     )
                     ChessMePrimaryButton(
-                        text = "Start Tier ${est.recommendedTier} Masterclasses →",
+                        text = "Open Tier ${est.recommendedTier}",
                         onClick = { onStartRecommendedTier(est.recommendedTier) }
                     )
                 }
@@ -778,7 +714,7 @@ fun PlacementDiagnosticScreen(
                 HairlineCard(accentBorder = if (gotRight) palette.positive else palette.negative) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            if (gotRight) "Correct!" else "Best move was $expectedSan",
+                            if (gotRight) "Correct!" else "Lesson move · $expectedSan",
                             style = ChessMeTypography.titleMedium,
                             color = if (gotRight) palette.positive else palette.negative
                         )
@@ -789,7 +725,7 @@ fun PlacementDiagnosticScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
             ChessMePrimaryButton(
-                text = if (qIdx + 1 < questions.size) "Next position →" else "Calculate my Elo & Tier",
+                text = if (qIdx + 1 < questions.size) "Next position →" else "See my placement",
                 enabled = answered,
                 onClick = {
                     if (qIdx + 1 < questions.size) {
@@ -962,7 +898,7 @@ fun TierExamScreen(
                 HairlineCard(accentBorder = if (gotRight) palette.positive else palette.negative) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            if (gotRight) "Correct — hidden concept unlocked" else "Missed — solution was $expectedSan",
+                            if (gotRight) "Correct" else "Missed — solution was $expectedSan",
                             style = ChessMeTypography.titleMedium,
                             color = if (gotRight) palette.positive else palette.negative
                         )
@@ -983,141 +919,6 @@ fun TierExamScreen(
                         finished = true
                     }
                 },
-                modifier = Modifier.padding(bottom = 18.dp)
-            )
-        }
-    }
-}
-
-/**
- * 4. FRESH-POSITION SPACED CONCEPT RECALL (anti-"one-and-done" SM-2 engine)
- */
-@Composable
-fun FreshConceptReviewScreen(
-    contentRepo: ContentDatabaseRepository,
-    journalRepo: UserJournalRepository,
-    feedback: BoardFeedbackController,
-    preferences: AppPreferences,
-    revision: Long,
-    onBack: () -> Unit,
-    onOpenRepertoireDue: () -> Unit
-) {
-    val palette = LocalChessMePalette.current
-    val allLessons = remember { contentRepo.getAllLessons() }
-    val stats = remember(revision) { journalRepo.getUserStats(allLessons) }
-    val dueLessons = remember(revision) {
-        val ids = journalRepo.getDueConceptLessonIds()
-        val matched = ids.mapNotNull { id -> allLessons.firstOrNull { it.id == id } }
-        if (matched.isNotEmpty()) matched else allLessons.filter { it.tier == stats.recommendedTier }.take(3)
-    }
-
-    var lessonIdx by remember { mutableIntStateOf(0) }
-    val lesson = dueLessons.getOrNull(lessonIdx)
-    val freshPuzzle: PuzzleContent? = remember(lesson?.id) {
-        lesson?.let {
-            contentRepo.getFreshRecallPuzzles(it.motifTags, targetRating = stats.puzzleRating, limit = 1).firstOrNull()
-        }
-    }
-
-    val freshStartPos = remember(freshPuzzle?.id) {
-        freshPuzzle?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL
-    }
-    // Lichess puzzles play ply 0 as opponent's setup move, so the solver plays the opposite side
-    val solverSide = freshStartPos.sideToMove.opposite
-    var pos by remember(freshPuzzle?.id) { mutableStateOf(freshStartPos) }
-    var moveStep by remember(freshPuzzle?.id) { mutableIntStateOf(0) }
-    var lastMove by remember(freshPuzzle?.id) { mutableStateOf<Pair<Square, Square>?>(null) }
-    var solved by remember(freshPuzzle?.id) { mutableStateOf(false) }
-    var missedOnce by remember(freshPuzzle?.id) { mutableStateOf(false) }
-    var statusMsg by remember(freshPuzzle?.id) { mutableStateOf("Fresh unseen position — apply the principle!") }
-
-    // Lichess puzzles play move 0 (opponent setup) automatically
-    LaunchedEffect(freshPuzzle?.id, moveStep) {
-        val p = freshPuzzle ?: return@LaunchedEffect
-        if (!solved && moveStep % 2 == 0 && moveStep < p.movesUci.size) {
-            delay(360)
-            val m = pos.findLegalUciMove(p.movesUci[moveStep])
-            if (m != null) {
-                pos = pos.makeMove(m)
-                lastMove = m.from to m.to
-                moveStep++
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.pageBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChessMeIconButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Spaced Concept Recall", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Fresh unseen positions · SM-2 Mastery Ladder", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text("${(lessonIdx + 1).coerceAtMost(dueLessons.size)}/${dueLessons.size}", style = ChessMeTypography.monoSmall, color = palette.accent)
-        }
-
-        if (lesson == null || freshPuzzle == null) {
-            HairlineCard(modifier = Modifier.padding(top = 12.dp)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("All concept recalls complete!", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
-                    Text("Your Mastery Ladder intervals have been pushed forward via SM-2.", style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
-                    ChessMePrimaryButton(text = "Drill due opening repertoire →", onClick = onOpenRepertoireDue)
-                }
-            }
-        } else {
-            HairlineCard(modifier = Modifier.padding(bottom = 10.dp), accentBorder = palette.accent.copy(alpha = 0.4f)) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Concept: ${lesson.title}", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    val trigger = lesson.masterclass?.triggers?.firstOrNull()
-                    if (trigger != null) {
-                        Text("Trigger: $trigger", style = ChessMeTypography.bodySmall, color = palette.accent)
-                    }
-                    Text(statusMsg, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
-                }
-            }
-
-            ChessBoard(
-                position = pos,
-                flipped = solverSide == ChessColor.BLACK,
-                interactive = !solved && moveStep % 2 == 1,
-                allowedSide = solverSide,
-                pieceSet = preferences.pieceSet,
-                hatchedDarkSquares = preferences.hatchedDarkSquares,
-                coordinatesMode = preferences.coordinatesMode,
-                lastMove = lastMove,
-                onMoveAttempt = { move ->
-                    val expected = freshPuzzle.movesUci.getOrNull(moveStep)
-                    val afterMove = pos.makeMove(move)
-                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                    if (move.toUci() == expected || isImmediateMate) {
-                        pos = afterMove
-                        lastMove = move.from to move.to
-                        moveStep++
-                        feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (isImmediateMate || moveStep >= freshPuzzle.movesUci.size) {
-                            solved = true
-                            journalRepo.recordConceptRecall(lesson.id, passed = !missedOnce)
-                            statusMsg = if (!missedOnce) "Retained! Mastery Ladder upgraded and rescheduled." else "Solved! Kept on short SM-2 interval so it sticks."
-                        }
-                    } else {
-                        missedOnce = true
-                        statusMsg = "Not quite — pause and check Checks, Captures, and Threats!"
-                        feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                    }
-                }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-            ChessMePrimaryButton(
-                text = if (lessonIdx + 1 < dueLessons.size) "Next due concept →" else "Finish recall session",
-                enabled = solved,
-                onClick = { lessonIdx++ },
                 modifier = Modifier.padding(bottom = 18.dp)
             )
         }
@@ -1158,7 +959,7 @@ fun WoodpeckerCycleScreen(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(activeSet?.title ?: "Woodpecker Cycles", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Repeat fixed sets faster each cycle to build instant instinct", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Repeat a fixed set and compare accuracy and time", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -1189,7 +990,7 @@ fun WoodpeckerCycleScreen(
                 contentRepo.getFreshRecallPuzzles(
                     motifTags = activeSet.themes,
                     targetRating = (activeSet.minRating + activeSet.maxRating) / 2,
-                    limit = activeSet.count
+                    limit = activeSet.count, minRating = activeSet.minRating, maxRating = activeSet.maxRating
                 )
             }
             var idx by remember(activeSet.id) { mutableIntStateOf(0) }
@@ -1226,13 +1027,15 @@ fun WoodpeckerCycleScreen(
                 }
             }
 
-            if (finished || p == null) {
-                val acc = if (puzzles.isEmpty()) 100 else (cleanCount * 100) / puzzles.size
+            if (puzzles.isEmpty()) {
+                Text("No matching positions are available.", color = palette.secondaryText)
+            } else if (finished || p == null) {
+                val acc = (cleanCount * 100) / puzzles.size
                 HairlineCard(accentBorder = palette.accent, modifier = Modifier.padding(top = 12.dp)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Woodpecker cycle complete!", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
                         Text("Time: ${elapsedSec}s · Accuracy: $acc% ($cleanCount/${puzzles.size})", style = ChessMeTypography.monoMedium, color = palette.accent)
-                        Text("Repeat this exact set in 2–3 days and try to cut your time in half!", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                        Text("Repeat in a few days. Aim for accurate moves before improving your time.", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
                         ChessMePrimaryButton(text = "Back to Woodpecker sets", onClick = { activeSetId = null })
                     }
                 }
@@ -1254,12 +1057,14 @@ fun WoodpeckerCycleScreen(
                         val expected = p.movesUci.getOrNull(moveStep)
                         val afterMove = pos.makeMove(move)
                         val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                        if (move.toUci() == expected || isImmediateMate) {
+                        val alternate = move.toUci() in p.alternatives[moveStep - 1].orEmpty()
+                        if (move.toUci() == expected || isImmediateMate || alternate) {
                             pos = afterMove
                             lastMove = move.from to move.to
                             moveStep++
                             feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                            if (isImmediateMate || moveStep >= p.movesUci.size) {
+                            if (alternate || isImmediateMate || moveStep >= p.movesUci.size) {
+                                journalRepo.recordPractice("puzzle/${p.id}", "motif/${p.primaryMotif}", !missedThis)
                                 if (!missedThis) cleanCount++
                                 if (idx + 1 < puzzles.size) {
                                     idx++
@@ -1289,118 +1094,6 @@ fun WoodpeckerCycleScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp)
                 )
             }
-        }
-    }
-}
-
-/**
- * 6. ADAPTIVE DAILY 15-MINUTE GM WORKOUT (Zero decision fatigue)
- */
-@Composable
-fun DailyWorkoutScreen(
-    contentRepo: ContentDatabaseRepository,
-    journalRepo: UserJournalRepository,
-    revision: Long,
-    onBack: () -> Unit,
-    onOpenVisionGym: () -> Unit,
-    onOpenConceptRecall: () -> Unit,
-    onOpenLesson: (String) -> Unit,
-    onOpenOpeningCourse: (String) -> Unit
-) {
-    val palette = LocalChessMePalette.current
-    val allLessons = remember { contentRepo.getAllLessons() }
-    val progress = remember(revision) { journalRepo.getLessonProgressMap() }
-    val stats = remember(revision) { journalRepo.getUserStats(allLessons) }
-    val dueConcepts = remember(revision) { journalRepo.getDueConceptLessonIds().size }
-    val nextLesson = remember(allLessons, progress, stats) {
-        allLessons.firstOrNull { it.tier == stats.recommendedTier && progress[it.id]?.mastered != true }
-            ?: allLessons.firstOrNull { progress[it.id]?.mastered != true }
-            ?: allLessons.first()
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.pageBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChessMeIconButton(icon = Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", onClick = onBack)
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Today's 15-min GM Workout", style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Balanced daily habit for steady rating growth", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        WorkoutStepCard(
-            stepNumber = "1",
-            duration = "2 min",
-            title = "Board Vision & Threat Warmup",
-            subtitle = "Wake up your blunder scanner and coordinate sight before calculating.",
-            actionLabel = "Warm up →",
-            onClick = onOpenVisionGym
-        )
-        WorkoutStepCard(
-            stepNumber = "2",
-            duration = "4 min",
-            title = if (dueConcepts > 0) "Fresh Spaced Recall ($dueConcepts due)" else "Fresh Concept Recall",
-            subtitle = "Prove old concepts in brand-new positions so nothing ever fades.",
-            actionLabel = "Recall →",
-            onClick = onOpenConceptRecall
-        )
-        WorkoutStepCard(
-            stepNumber = "3",
-            duration = "6 min",
-            title = "Next Masterclass: ${nextLesson.title}",
-            subtitle = "Tier ${nextLesson.tier} · Deep 5-stage walkthrough, drills, and verified sparring.",
-            actionLabel = "Study →",
-            onClick = { onOpenLesson(nextLesson.id) }
-        )
-        WorkoutStepCard(
-            stepNumber = "4",
-            duration = "3 min",
-            title = "Opening Blueprint: London System",
-            subtitle = "Step through a GM opening chapter so your first 10 moves feel effortless.",
-            actionLabel = "Open →",
-            onClick = { onOpenOpeningCourse("london_system") }
-        )
-    }
-}
-
-@Composable
-private fun WorkoutStepCard(
-    stepNumber: String,
-    duration: String,
-    title: String,
-    subtitle: String,
-    actionLabel: String,
-    onClick: () -> Unit
-) {
-    val palette = LocalChessMePalette.current
-    HairlineCard(modifier = Modifier.padding(bottom = 10.dp), onClick = onClick) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(ChessMeRadii.control)
-                    .background(palette.accentSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(stepNumber, style = ChessMeTypography.monoMedium, color = palette.accent)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("$duration · $title", style = ChessMeTypography.titleMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Text(actionLabel, style = ChessMeTypography.labelMedium, color = palette.accent, maxLines = 1, softWrap = false)
         }
     }
 }

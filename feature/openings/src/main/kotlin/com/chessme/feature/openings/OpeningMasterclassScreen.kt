@@ -37,10 +37,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,13 +82,12 @@ import com.chessme.core.engine.EngineSearchConfig
 import com.chessme.core.engine.HumanizedBotMoveSelector
 import com.chessme.core.engine.UciEngine
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Interactive 3-stage GM Opening Chapter Studio:
  * Stage 1: Move-by-move annotated GM walkthrough with colored strategic square highlights & clickable "What if?" refutations
  * Stage 2: Interactive opponent-deviation Branch Drills with live Stockfish "Show Refutation" on any wrong move
- * Stage 3: Thematic Stockfish sparring with GM plan hint + key opening takeaways
+ * Stage 3: Thematic Stockfish sparring with Plan + key opening takeaways
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,7 +104,6 @@ fun OpeningMasterclassScreen(
     onOpenChapter: (String, Int) -> Unit
 ) {
     val palette = LocalChessMePalette.current
-    val scope = rememberCoroutineScope()
     val chapters = remember(courseId) { contentRepo.getOpeningChapters(courseId) }
     val chapter: OpeningChapter? = remember(chapters, chapterIndex) {
         chapters.firstOrNull { it.chapterIndex == chapterIndex } ?: chapters.firstOrNull()
@@ -173,6 +173,8 @@ fun OpeningMasterclassScreen(
     var drillLastMove by remember(chapter.id, drillIdx) { mutableStateOf<Pair<Square, Square>?>(null) }
     var drillFeedback by remember(chapter.id, drillIdx) { mutableStateOf(currentDrill?.prompt ?: "") }
     var drillRefutationArrow by remember(chapter.id, drillIdx) { mutableStateOf<List<BoardArrow>>(emptyList()) }
+    var assisted by remember(chapter.id, drillIdx) { mutableStateOf(false) }
+    var hintUsed by remember(chapter.id, drillIdx) { mutableStateOf(false) }
     var drillShowHint by remember(chapter.id, drillIdx) { mutableStateOf(false) }
     var drillsCompletedCount by remember(chapter.id) { mutableIntStateOf(0) }
     var waitingDrillReply by remember(chapter.id, drillIdx) { mutableStateOf(false) }
@@ -205,11 +207,28 @@ fun OpeningMasterclassScreen(
     var sparringGame by remember(chapter.id) { mutableStateOf(ChessGame(sparringStart)) }
     var sparringUserMoves by remember(chapter.id) { mutableIntStateOf(0) }
     var botThinking by remember(chapter.id) { mutableStateOf(false) }
-    var showCoachHintLevel by remember(chapter.id) { mutableIntStateOf(0) } // 0=hidden, 1=plan, 2=move arrow
-    var sparringHintArrow by remember(chapter.id) { mutableStateOf<List<BoardArrow>>(emptyList()) }
+    var showCoachHintLevel by remember(chapter.id, stage, sparringGame) { mutableIntStateOf(0) } // 0=hidden, 1=plan, 2=move arrow
+    var sparringHintArrow by remember(chapter.id, stage, sparringGame) { mutableStateOf<List<BoardArrow>>(emptyList()) }
     var chapterMarkedDone by remember(chapter.id) { mutableStateOf(false) }
     val botSelector = remember(engine) { HumanizedBotMoveSelector(engine) }
     val sparringUserSide = if (isBlack) ChessColor.BLACK else ChessColor.WHITE
+
+    val learnerTurn = !botThinking && !sparringGame.status.isOver &&
+        sparringGame.currentPosition.sideToMove == sparringUserSide
+    var moveHint by remember(chapter.id, stage, sparringGame) { mutableStateOf<String?>(null) }
+    if (showCoachHintLevel == 2 && learnerTurn) {
+        LaunchedEffect(chapter.id, stage, sparringGame) {
+            val snap = sparringGame.currentPosition
+            val result = engine.analyzeOnce(snap.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 220L))
+            val best = result.bestMoveUci?.let(snap::findLegalUciMove)
+            if (best != null) {
+                sparringHintArrow = listOf(BoardArrow(best.from.index, best.to.index, ArrowKind.BEST_MOVE))
+                moveHint = "${SanCodec.toSan(snap, best)} · ${best.from} to ${best.to}"
+            } else {
+                moveHint = "Move suggestion unavailable. Follow the plan and check for threats."
+            }
+        }
+    }
 
     LaunchedEffect(chapter.id, stage, sparringGame.moves.size) {
         if (stage == 3 && !sparringGame.status.isOver && sparringGame.currentPosition.sideToMove != sparringUserSide) {
@@ -341,7 +360,7 @@ fun OpeningMasterclassScreen(
         ChessBoard(
             position = boardPos,
             flipped = isBlack,
-            interactive = (stage == 2 && !drillSolved && !waitingDrillReply) || (stage == 3 && !botThinking && !sparringGame.status.isOver),
+            interactive = (stage == 2 && !drillSolved && !waitingDrillReply) || (stage == 3 && learnerTurn),
             allowedSide = when (stage) {
                 2 -> drillPos.sideToMove
                 3 -> sparringUserSide
@@ -367,48 +386,30 @@ fun OpeningMasterclassScreen(
                         drillLastMove = move.from to move.to
                         drillMoveStep++
                         drillShowHint = false
+                        hintUsed = false
                         drillRefutationArrow = emptyList()
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
                         if (isImmediateMate || isAcceptedAlt || drillMoveStep >= currentDrill.solutionUci.size) {
                             drillSolved = true
+                            journalRepo.recordPractice("${chapter.id}/$drillIdx", chapter.id, !assisted)
                             drillsCompletedCount = maxOf(drillsCompletedCount, drillIdx + 1)
                             drillFeedback = currentDrill.successBody
                         } else {
-                            drillFeedback = "Good move ($san)! Watch the opponent's reply and finish the idea."
+                            drillFeedback = "After $san, watch the reply and finish the line."
                         }
                     } else {
                         feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                        val scripted = currentDrill.refutations[uci]
+                        assisted = true
+                        val scripted = if (drillMoveStep == 0) currentDrill.refutations[uci] else null
                         if (scripted != null) {
                             drillFeedback = scripted
                             drillRefutationArrow = emptyList()
                         } else {
-                            // Live offline Stockfish "Show Refutation" on any unscripted wrong move!
-                            val posAfterWrong = drillPos.makeMove(move)
-                            drillFeedback = "Checking $san with Stockfish..."
-                            scope.launch {
-                                val res = engine.analyzeOnce(
-                                    posAfterWrong.toFen(),
-                                    EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 180L)
-                                )
-                                val replyUci = res.bestMoveUci
-                                val replyMove = replyUci?.let { posAfterWrong.findLegalUciMove(it) }
-                                val replySan = replyMove?.let { SanCodec.toSan(posAfterWrong, it) }
-                                val cpMover = res.primaryLine?.score?.toWhiteCp(posAfterWrong.sideToMove)?.let { wcp ->
-                                    if (drillPos.sideToMove == ChessColor.WHITE) wcp else -wcp
-                                } ?: 0
-                                drillRefutationArrow = if (replyMove != null) {
-                                    listOf(BoardArrow(replyMove.from.index, replyMove.to.index, ArrowKind.THREAT))
-                                } else emptyList()
-                                drillFeedback = when {
-                                    cpMover >= 150 -> "$san is playable, though there's an even stronger thematic move here. Look for the chapter's key idea!"
-                                    replySan != null -> "$san allows $replySan, letting the opponent seize the initiative. Try the thematic move instead."
-                                    else -> "$san misses the key opening idea here. Tap Hint if you want a nudge."
-                                }
-                            }
+                            drillFeedback = "$san follows a different line. ${currentDrill.prompt}"
+                            drillRefutationArrow = emptyList()
                         }
                     }
-                } else if (stage == 3 && !botThinking && !sparringGame.status.isOver) {
+                } else if (stage == 3 && learnerTurn) {
                     sparringGame = sparringGame.playMove(move)
                     sparringUserMoves++
                     sparringHintArrow = emptyList()
@@ -449,16 +450,16 @@ fun OpeningMasterclassScreen(
                                     text = "Prev",
                                     enabled = whatIfPly > 0,
                                     onClick = { whatIfPly = (whatIfPly - 1).coerceAtLeast(0) },
-                                    modifier = Modifier.weight(1f).height(38.dp)
+                                    modifier = Modifier.weight(1f)
                                 )
                                 ChessMeSecondaryButton(
-                                    text = if (whatIfPly < whatIfPositions.lastIndex) "Next reply (${whatIfPly + 1}/${whatIfPositions.size})" else "Return to line",
+                                    text = if (whatIfPly < whatIfPositions.lastIndex) "Next reply (${whatIfPly + 1}/${whatIfPositions.lastIndex})" else "Return to line",
                                     selected = true,
                                     onClick = {
                                         if (whatIfPly < whatIfPositions.lastIndex) whatIfPly++
                                         else activeWhatIf = null
                                     },
-                                    modifier = Modifier.weight(1.6f).height(38.dp)
+                                    modifier = Modifier.weight(1.6f)
                                 )
                             }
                         } else if (activeFrame != null) {
@@ -472,7 +473,7 @@ fun OpeningMasterclassScreen(
                                         AlgebraicMoveKeycap(notation = activeFrame.moveSan, highlighted = true)
                                     }
                                     Text(
-                                        text = "Move ${frameIdx + 1} of ${chapter.frames.size}",
+                                        text = "Step ${frameIdx + 1} of ${chapter.frames.size}",
                                         style = ChessMeTypography.monoSmall,
                                         color = palette.mutedText
                                     )
@@ -561,13 +562,23 @@ fun OpeningMasterclassScreen(
                                 color = palette.accent
                             )
                         }
-                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+                        val shownMove = if (drillShowHint) currentDrill?.solutionUci?.getOrNull(drillMoveStep)
+                            ?.let(drillPos::findLegalUciMove) else null
+                        Text(shownMove?.let { "${SanCodec.toSan(drillPos, it)} · ${it.from} to ${it.to}" } ?: drillFeedback,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMeSecondaryButton(
-                                text = "Hint",
+                                text = if (hintUsed) "Show move" else "Hint",
                                 leadingIcon = Icons.Outlined.Lightbulb,
-                                onClick = { drillShowHint = true },
-                                modifier = Modifier.weight(1f).height(38.dp)
+                                onClick = {
+                                    assisted = true
+                                    if (hintUsed) drillShowHint = true else {
+                                        hintUsed = true
+                                        drillFeedback = if (drillMoveStep == 0) currentDrill?.explanation.orEmpty() else "Look for a forcing reply. ${currentDrill?.prompt.orEmpty()}"
+                                    }
+                                }, enabled = !drillSolved && !waitingDrillReply,
+                                modifier = Modifier.weight(1f)
                             )
                             ChessMeSecondaryButton(
                                 text = "Reset",
@@ -575,6 +586,9 @@ fun OpeningMasterclassScreen(
                                 onClick = {
                                     currentDrill?.let { d ->
                                         drillPos = Position.fromFen(d.fen).getOrDefault(Position.INITIAL)
+                                        waitingDrillReply = false
+                                        hintUsed = false
+                                        assisted = true
                                         drillMoveStep = 0
                                         drillSolved = false
                                         drillLastMove = null
@@ -583,7 +597,7 @@ fun OpeningMasterclassScreen(
                                         drillFeedback = d.prompt
                                     }
                                 },
-                                modifier = Modifier.weight(1f).height(38.dp)
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -621,40 +635,34 @@ fun OpeningMasterclassScreen(
                         Text(chapter.sparringGoal, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         if (showCoachHintLevel >= 1) {
                             Text(
-                                "GM Plan: ${chapter.sparringCoachHint}",
+                                "Plan · ${chapter.sparringCoachHint}",
                                 style = ChessMeTypography.bodySmall,
                                 color = palette.accent
                             )
                         }
+                        if (showCoachHintLevel == 2 && learnerTurn) {
+                            Text(moveHint ?: "Checking the position…",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMeSecondaryButton(
-                                text = if (showCoachHintLevel == 0) "GM plan hint" else "Show move",
+                                text = if (showCoachHintLevel == 0) "Plan" else "Show move",
                                 leadingIcon = Icons.Outlined.Lightbulb,
-                                onClick = {
-                                    if (showCoachHintLevel == 0) {
-                                        showCoachHintLevel = 1
-                                    } else {
-                                        showCoachHintLevel = 2
-                                        val snap = sparringGame.currentPosition
-                                        scope.launch {
-                                            val res = engine.analyzeOnce(snap.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 220L))
-                                            val best = res.bestMoveUci?.let { snap.findLegalUciMove(it) }
-                                            if (best != null && sparringGame.currentPosition.zobristHash == snap.zobristHash) {
-                                                sparringHintArrow = listOf(BoardArrow(best.from.index, best.to.index, ArrowKind.BEST_MOVE))
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1.2f).height(38.dp)
+                                enabled = learnerTurn && showCoachHintLevel < 2,
+                                onClick = { showCoachHintLevel++ },
+                                modifier = Modifier.weight(1.2f)
                             )
                             ChessMeSecondaryButton(
                                 text = "Reset",
                                 onClick = {
+                                    showCoachHintLevel = 0
+                                    moveHint = null
                                     sparringGame = ChessGame(sparringStart)
                                     sparringUserMoves = 0
                                     sparringHintArrow = emptyList()
                                 },
-                                modifier = Modifier.weight(0.8f).height(38.dp)
+                                modifier = Modifier.weight(0.8f)
                             )
                         }
                     }
@@ -673,13 +681,17 @@ fun OpeningMasterclassScreen(
                     }
                 }
 
-                val canFinish = sparringUserMoves >= 4 || sparringGame.status.isOver
+                val won = sparringGame.status.resultString == if (sparringUserSide == ChessColor.WHITE) "1-0" else "0-1"
+                val canFinish = if (sparringGame.status.isOver) won || sparringGame.status.resultString == "1/2-1/2"
+                    else sparringUserMoves >= 4 && sparringGame.currentPosition.sideToMove == sparringUserSide && !botThinking
                 ChessMePrimaryButton(
                     text = when {
-                        !canFinish -> "Play ${4 - sparringUserMoves} more moves to complete"
+                        !canFinish && sparringGame.status.isOver -> "Reset to try again"
+                        !canFinish && sparringGame.currentPosition.sideToMove != sparringUserSide -> "Opponent’s turn"
+                        !canFinish -> "Play ${(4 - sparringUserMoves).coerceAtLeast(1)} more moves"
                         chapterMarkedDone && nextChapter != null -> "Next: Ch. ${nextChapter.chapterIndex} →"
                         chapterMarkedDone -> "Back to opening course"
-                        else -> "Complete chapter (+30 XP)"
+                        else -> "Complete chapter"
                     },
                     enabled = canFinish,
                     onClick = {

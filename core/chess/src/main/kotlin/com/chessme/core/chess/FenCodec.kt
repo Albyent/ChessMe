@@ -69,20 +69,29 @@ object FenCodec {
         val castling = CastlingRights.fromFen(parts[2])
             ?: throw IllegalArgumentException("Invalid castling rights '${parts[2]}'")
 
+        for ((king, rook, flag) in listOf(Triple(4,7,1), Triple(4,0,2), Triple(60,63,4), Triple(60,56,8))) {
+            if (castling and flag == 0) continue
+            val color = if (king == 4) Color.WHITE else Color.BLACK
+            require(board[king] == Piece.of(color, PieceType.KING).code &&
+                board[rook] == Piece.of(color, PieceType.ROOK).code) { "Missing king or rook for castling rights" }
+        }
         val epSq = if (parts[3] == "-") {
             -1
         } else {
             val sq = Square.fromAlgebraic(parts[3])
                 ?: throw IllegalArgumentException("Invalid en passant square '${parts[3]}'")
-            require(sq.rank == 2 || sq.rank == 5) { "En passant square must be on rank 3 or 6" }
+            val step = if (side == Color.WHITE) 8 else -8
+            require(sq.rank == (if (side == Color.WHITE) 5 else 2) &&
+                board[sq.index] == 0 && board[sq.index + step] == 0 &&
+                board[sq.index - step] == Piece.of(side.opposite, PieceType.PAWN).code) { "Impossible en passant target" }
             sq.index
         }
 
-        val halfMove = parts.getOrNull(4)?.toIntOrNull()?.also {
+        val halfMove = parts.getOrNull(4)?.toInt()?.also {
             require(it >= 0) { "Halfmove clock cannot be negative" }
         } ?: 0
 
-        val fullMove = parts.getOrNull(5)?.toIntOrNull()?.also {
+        val fullMove = parts.getOrNull(5)?.toInt()?.also {
             require(it >= 1) { "Fullmove number must be >= 1" }
         } ?: 1
 

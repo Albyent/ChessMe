@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,8 +36,7 @@ import com.chessme.feature.analyze.AnalyzeHubScreen
 import com.chessme.feature.analyze.BoardEditorScreen
 import com.chessme.feature.analyze.GameReviewScreen
 import com.chessme.feature.learn.BoardVisionGymScreen
-import com.chessme.feature.learn.DailyWorkoutScreen
-import com.chessme.feature.learn.FreshConceptReviewScreen
+import com.chessme.feature.learn.StudyScreen
 import com.chessme.feature.learn.InteractiveLessonScreen
 import com.chessme.feature.learn.LearnHomeScreen
 import com.chessme.feature.learn.PillarCatalogScreen
@@ -234,7 +234,7 @@ fun ChessMeRootApp(
         container.feedback.soundPack = preferences.soundPack
     }
 
-    var currentTabOrdinal by rememberSaveable { mutableStateOf(ChessMeTab.LEARN.ordinal) }
+    var currentTabOrdinal by rememberSaveable { mutableIntStateOf(ChessMeTab.LEARN.ordinal) }
     val currentTab = ChessMeTab.entries.getOrElse(currentTabOrdinal) { ChessMeTab.LEARN }
     var backStack by rememberSaveable(stateSaver = BackStackSaver) {
         mutableStateOf<List<ChessMeRoute>>(listOf(ChessMeRoute.TabHome))
@@ -349,6 +349,7 @@ fun ChessMeRootApp(
                 )
 
                 is ChessMeRoute.BoardVisionGym -> BoardVisionGymScreen(
+                    contentRepo = container.contentRepo,
                     journalRepo = container.journalRepo,
                     feedback = container.feedback,
                     preferences = preferences,
@@ -377,12 +378,13 @@ fun ChessMeRootApp(
                     onOpenLesson = { push(ChessMeRoute.Lesson(it)) }
                 )
 
-                is ChessMeRoute.FreshConceptReview -> FreshConceptReviewScreen(
+                is ChessMeRoute.FreshConceptReview -> StudyScreen(
+                    recallOnly = true,
+                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
                     contentRepo = container.contentRepo,
                     journalRepo = container.journalRepo,
                     feedback = container.feedback,
                     preferences = preferences,
-                    revision = revision,
                     onBack = ::pop,
                     onOpenRepertoireDue = {
                         val dueId = container.journalRepo.getFirstDueRepertoireId() ?: "vienna_gambit"
@@ -399,15 +401,18 @@ fun ChessMeRootApp(
                     onBack = ::pop
                 )
 
-                is ChessMeRoute.DailyWorkout -> DailyWorkoutScreen(
+                is ChessMeRoute.DailyWorkout -> StudyScreen(
+                    recallOnly = false,
+                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
                     contentRepo = container.contentRepo,
                     journalRepo = container.journalRepo,
-                    revision = revision,
+                    feedback = container.feedback,
+                    preferences = preferences,
                     onBack = ::pop,
-                    onOpenVisionGym = { push(ChessMeRoute.BoardVisionGym) },
-                    onOpenConceptRecall = { push(ChessMeRoute.FreshConceptReview) },
-                    onOpenLesson = { push(ChessMeRoute.Lesson(it)) },
-                    onOpenOpeningCourse = { push(ChessMeRoute.OpeningCourse(it)) }
+                    onOpenRepertoireDue = {
+                        val dueId = container.journalRepo.getFirstDueRepertoireId() ?: "vienna_gambit"
+                        backStack = backStack.dropLast(1) + ChessMeRoute.RepertoireTrainer(dueId, startInDrillMode = true)
+                    }
                 )
 
                 is ChessMeRoute.Lesson -> InteractiveLessonScreen(

@@ -43,12 +43,12 @@ class ContentSerializationTest {
 
     @Test
     fun allV2PayloadsDecodeStrictlyWithZeroUnknownKeysOrMissingFields() {
-        val manifestFile = File("/home/albyent/Projects/ChessMe/.assets-cache/content_verify.json")
+        val manifestFile = File(System.getProperty("academyFixtures", "../../scripts/data"), "content.json.gz")
         assertTrue("Missing verify manifest", manifestFile.exists())
 
         // Strict JSON mode: ANY field-name typo (snake_case vs camelCase) or missing required field FAILS!
         val strictJson = Json { ignoreUnknownKeys = false }
-        val manifest = strictJson.decodeFromString<StrictManifest>(manifestFile.readText())
+        val manifest = strictJson.decodeFromString<StrictManifest>(java.util.zip.GZIPInputStream(manifestFile.inputStream()).bufferedReader().use { it.readText() })
 
         assertEquals(60, manifest.masterclasses.size)
         for (tier in 0..5) {

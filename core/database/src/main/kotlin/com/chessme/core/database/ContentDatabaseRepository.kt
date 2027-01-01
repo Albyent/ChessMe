@@ -8,7 +8,7 @@ import java.io.FileOutputStream
 
 /**
  * Read-only access to the pre-packaged offline chessme_content.db asset:
- * 3,865 ECO lines, move-frequency stats, 30 curated opening courses, 50 interactive lessons, and 5,500+ puzzles.
+ * 3,865 ECO lines, move-frequency stats, 30 curated opening courses, 60 interactive lessons, and 5,500+ puzzles.
  */
 class ContentDatabaseRepository(private val context: Context) {
 
@@ -23,14 +23,38 @@ class ContentDatabaseRepository(private val context: Context) {
             db?.takeIf { it.isOpen }?.let { return it }
             val target = context.getDatabasePath(DB_NAME)
             val versionFile = File(target.parentFile, "$DB_NAME.v$DB_VERSION")
-            if (!target.exists() || !versionFile.exists()) {
-                target.parentFile?.mkdirs()
-                context.assets.open("databases/$DB_NAME").use { input ->
-                    FileOutputStream(target).use { output ->
-                        input.copyTo(output, bufferSize = 64 * 1024)
+            val edition = context.assets.open("databases/edition.txt").bufferedReader().use { it.readText().trim() }
+            fun matches(file: File): Boolean {
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                file.inputStream().buffered().use { stream ->
+                    val block = ByteArray(65536)
+                    while (true) {
+                        val n = stream.read(block)
+                        if (n < 0) break
+                        hash.update(block, 0, n)
                     }
                 }
-                versionFile.writeText(DB_VERSION.toString())
+                return hash.digest().joinToString("") { "%02x".format(it) } == edition
+            }
+            val intact = versionFile.isFile && target.length() > 0 && runCatching {
+                if (versionFile.readText() != edition || !matches(target)) return@runCatching false
+                SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READONLY).use {
+                    it.version == DB_VERSION && it.isDatabaseIntegrityOk
+                }
+            }.getOrDefault(false)
+            if (!intact) {
+                target.parentFile?.mkdirs()
+                context.assets.open("databases/$DB_NAME").use { input ->
+                    val staged = File(target.parentFile, "$DB_NAME.install")
+                    FileOutputStream(staged).use { output ->
+                        input.copyTo(output, bufferSize = 64 * 1024)
+                        output.fd.sync()
+                    }
+                    check(matches(staged))
+                    SQLiteDatabase.openDatabase(staged.path, null, SQLiteDatabase.OPEN_READONLY).use { check(it.isDatabaseIntegrityOk && it.version == DB_VERSION) }
+                    android.system.Os.rename(staged.path, target.path)
+                }
+                versionFile.writeText(edition)
             }
             val opened = SQLiteDatabase.openDatabase(target.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
             db = opened
@@ -40,6 +64,16 @@ class ContentDatabaseRepository(private val context: Context) {
 
     @Volatile
     private var cachedLessons: List<LessonContent>? = null
+
+    fun visionTasks(mental: Boolean): List<VisionTask> =
+        openDb().rawQuery("SELECT payload_json FROM vision WHERE id LIKE ? ORDER BY id", arrayOf(if (mental) "m%" else "t%")).use { c ->
+            buildList { while (c.moveToNext()) add(json.decodeFromString<VisionTask>(c.getString(0))) }
+        }
+
+    fun knightRoutes(): List<KnightRoute> =
+        openDb().rawQuery("SELECT payload_json FROM knight_routes ORDER BY id", null).use { c ->
+            buildList { while (c.moveToNext()) add(json.decodeFromString<KnightRoute>(c.getString(0))) }
+        }
 
     fun getAllLessons(): List<LessonContent> {
         cachedLessons?.let { return it }
@@ -179,15 +213,17 @@ class ContentDatabaseRepository(private val context: Context) {
         motifTags: List<String>,
         targetRating: Int,
         excludeIds: Set<String> = emptySet(),
-        limit: Int = 5
+        limit: Int = 5,
+        minRating: Int = 0,
+        maxRating: Int = 3500
     ): List<PuzzleContent> {
         val out = ArrayList<PuzzleContent>(limit)
         val seen = HashSet(excludeIds)
         val cleanTags = motifTags.map { it.trim() }.filter { it.isNotBlank() }
         if (cleanTags.isNotEmpty()) {
-            val likeClauses = cleanTags.joinToString(" OR ") { "themes LIKE ?" }
-            val args = cleanTags.map { "%$it%" }.toTypedArray()
-            val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif FROM puzzles WHERE ($likeClauses) ORDER BY ABS(rating - $targetRating) ASC, popularity DESC LIMIT ${limit * 4}"
+            val likeClauses = cleanTags.joinToString(" OR ") { "instr(' ' || themes || ' ', ?) > 0" }
+            val args = cleanTags.map { " $it " }.toTypedArray()
+            val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif, game_url, alternatives_json FROM puzzles WHERE ($likeClauses) AND rating BETWEEN $minRating AND $maxRating ORDER BY ABS(rating - $targetRating), popularity DESC, id LIMIT ${limit + seen.size}"
             openDb().rawQuery(sql, args).use { c ->
                 while (c.moveToNext() && out.size < limit) {
                     val id = c.getString(0)
@@ -200,23 +236,12 @@ class ContentDatabaseRepository(private val context: Context) {
                             rating = c.getInt(3),
                             popularity = c.getInt(4),
                             themes = c.getString(5).split(' ').filter { it.isNotBlank() },
-                            primaryMotif = c.getString(6)
+                            primaryMotif = c.getString(6), gameUrl = c.getString(7),
+                            alternatives = json.decodeFromString(c.getString(8))
                         )
                     )
                 }
             }
-        }
-        if (out.size < limit) {
-            out.addAll(
-                getPuzzles(
-                    motif = "All",
-                    minRating = (targetRating - 350).coerceAtLeast(400),
-                    maxRating = (targetRating + 350).coerceAtMost(2600),
-                    targetRating = targetRating,
-                    excludeIds = seen,
-                    limit = limit - out.size
-                )
-            )
         }
         return out
     }
@@ -397,8 +422,8 @@ class ContentDatabaseRepository(private val context: Context) {
 
     fun getPuzzles(
         motif: String = "All",
-        minRating: Int = 400,
-        maxRating: Int = 2600,
+        minRating: Int = 0,
+        maxRating: Int = 3500,
         targetRating: Int? = null,
         excludeIds: Set<String> = emptySet(),
         limit: Int = 40
@@ -418,8 +443,8 @@ class ContentDatabaseRepository(private val context: Context) {
         } else {
             "popularity DESC, id ASC"
         }
-        val fetchLimit = (limit + excludeIds.size).coerceAtMost(200)
-        val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif FROM puzzles WHERE ${where.joinToString(" AND ")} ORDER BY $orderClause LIMIT $fetchLimit"
+        val fetchLimit = limit + excludeIds.size
+        val sql = "SELECT id, fen, moves_uci, rating, popularity, themes, primary_motif, game_url, alternatives_json FROM puzzles WHERE ${where.joinToString(" AND ")} ORDER BY $orderClause LIMIT $fetchLimit"
         openDb().rawQuery(sql, args.toTypedArray()).use { c ->
             while (c.moveToNext() && out.size < limit) {
                 val id = c.getString(0)
@@ -432,7 +457,8 @@ class ContentDatabaseRepository(private val context: Context) {
                         rating = c.getInt(3),
                         popularity = c.getInt(4),
                         themes = c.getString(5).split(' ').filter { it.isNotBlank() },
-                        primaryMotif = c.getString(6)
+                        primaryMotif = c.getString(6), gameUrl = c.getString(7),
+                            alternatives = json.decodeFromString(c.getString(8))
                     )
                 )
             }
@@ -443,7 +469,7 @@ class ContentDatabaseRepository(private val context: Context) {
     fun getAvailablePuzzleMotifs(): List<String> {
         val list = mutableListOf("All")
         openDb().rawQuery(
-            "SELECT primary_motif, COUNT(*) as cnt FROM puzzles GROUP BY primary_motif HAVING cnt >= 10 ORDER BY cnt DESC",
+            "SELECT primary_motif, COUNT(*) as cnt FROM puzzles GROUP BY primary_motif ORDER BY cnt DESC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -463,6 +489,6 @@ class ContentDatabaseRepository(private val context: Context) {
 
     companion object {
         private const val DB_NAME = "chessme_content.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
     }
 }

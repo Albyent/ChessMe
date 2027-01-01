@@ -11,26 +11,27 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.chessme.core.database.sparringMet
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,9 +42,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chessme.core.chess.ChessGame
 import com.chessme.core.chess.Color as ChessColor
@@ -65,16 +69,20 @@ import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.board.SquareHighlight
 import com.chessme.core.designsystem.board.SquareHighlightKind
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeBoardActions
 import com.chessme.core.designsystem.components.ChessMeIconButton
+import com.chessme.core.designsystem.components.chessSessionWidth
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
+import com.chessme.core.designsystem.components.ChessMeTextButton
 import com.chessme.core.designsystem.components.HairlineCard
 import com.chessme.core.designsystem.media.BoardFeedbackController
 import com.chessme.core.designsystem.media.BoardSoundEvent
 import com.chessme.core.designsystem.media.OfflineCoachTts
 import com.chessme.core.designsystem.theme.ChessMeRadii
 import com.chessme.core.designsystem.theme.ChessMeTypography
+import com.chessme.core.designsystem.theme.ChessMeSpacing
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import com.chessme.core.engine.BotCatalog
 import com.chessme.core.engine.EngineSearchConfig
@@ -83,13 +91,15 @@ import com.chessme.core.engine.UciEngine
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private val lessonStages = listOf("Understand", "Predict and explain", "Practice", "Apply", "Retain")
+
 /**
  * Full 5-Stage Interactive Grandmaster Masterclass Player:
  *   Stage 1: Move-by-Move Model Game + clickable "What if?" refutations + colored strategic square highlights
  *   Stage 2: Common Mistake Contrast (Bad vs GM) + Socratic "Why?" concept check
  *   Stage 3: 3+ Escalating Multi-Move Drills + Live Stockfish "Show Refutation" on any unscripted wrong move
  *   Stage 4: Objective-Verified Thematic Coach Sparring + progressive "Ask GM Coach" (Plan first -> Move arrow)
- *   Stage 5: GM Mental Trigger Checklist + SM-2 Mastery Ladder scheduling
+ *   Stage 5: What to remember + SM-2 Mastery Ladder scheduling
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -112,8 +122,8 @@ internal fun MasterclassPlayerScreen(
         val rec = journalRepo.getLessonProgressMap()[lesson.id]
         if (rec == null || rec.mastered) 1 else rec.currentStep.coerceIn(1, 4)
     }
-    var stage by remember(lesson.id) { mutableIntStateOf(savedStep) } // 1..5
-    var maxReachedStage by remember(lesson.id) { mutableIntStateOf(savedStep) }
+    var stage by rememberSaveable(lesson.id) { mutableIntStateOf(savedStep) } // 1..5
+    var maxReachedStage by rememberSaveable(lesson.id) { mutableIntStateOf(savedStep) }
 
     DisposableEffect(Unit) { onDispose { tts.stop() } }
 
@@ -137,7 +147,7 @@ internal fun MasterclassPlayerScreen(
         val studentFen = mc.drills.firstOrNull()?.fen ?: mc.startFen
         Position.fromFen(studentFen).getOrDefault(Position.INITIAL).sideToMove == ChessColor.BLACK
     }
-    var frameIdx by remember(lesson.id) { mutableIntStateOf(0) }
+    var frameIdx by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
     var activeWhatIf by remember(lesson.id, frameIdx) { mutableStateOf<WhatIfBranch?>(null) }
     var whatIfPly by remember(activeWhatIf) { mutableIntStateOf(0) }
 
@@ -174,13 +184,14 @@ internal fun MasterclassPlayerScreen(
         val mv = contrastStart.findLegalUciMove(mc.contrast.goodMoveUci)
         if (mv != null) contrastStart.makeMove(mv) to (mv.from to mv.to) else contrastStart to null
     }
-    var contrastTab by remember(lesson.id) { mutableIntStateOf(0) } // 0=Common Mistake, 1=GM Principle
-    var badLinePly by remember(lesson.id) { mutableIntStateOf(1.coerceAtMost(badLinePositions.lastIndex)) }
-    var selectedWhyOption by remember(lesson.id) { mutableIntStateOf(-1) }
+    var prediction by rememberSaveable(lesson.id) { mutableStateOf<String?>(null) }
+    var contrastTab by rememberSaveable(lesson.id) { mutableIntStateOf(0) } // 0=Common Mistake, 1=GM Principle
+    var badLinePly by rememberSaveable(lesson.id) { mutableIntStateOf(1.coerceAtMost(badLinePositions.lastIndex)) }
+    var selectedWhyOption by rememberSaveable(lesson.id) { mutableIntStateOf(-1) }
     val whyAnsweredCorrectly = selectedWhyOption == mc.contrast.correctOptionIndex
 
     // --- STAGE 3: Multi-Move Drills + Live Stockfish Refutation ---
-    var drillIdx by remember(lesson.id) { mutableIntStateOf(0) }
+    var drillIdx by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
     val curDrill = mc.drills.getOrNull(drillIdx)
     var drillPos by remember(lesson.id, drillIdx) {
         mutableStateOf(curDrill?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL)
@@ -192,7 +203,9 @@ internal fun MasterclassPlayerScreen(
     var drillShowHint by remember(lesson.id, drillIdx) { mutableStateOf(false) }
     var drillRefutationArrow by remember(lesson.id, drillIdx) { mutableStateOf<List<BoardArrow>>(emptyList()) }
     var waitingDrillReply by remember(lesson.id, drillIdx) { mutableStateOf(false) }
-    var allDrillsDone by remember(lesson.id) { mutableStateOf(savedStep >= 4) }
+    var assisted by rememberSaveable(lesson.id, drillIdx) { mutableStateOf(false) }
+    var firstHint by remember(lesson.id, drillIdx) { mutableStateOf(false) }
+    var attempt by remember(lesson.id, drillIdx) { mutableIntStateOf(0) }
 
     LaunchedEffect(lesson.id, stage, drillIdx, drillMoveStep) {
         val d = curDrill ?: return@LaunchedEffect
@@ -226,10 +239,28 @@ internal fun MasterclassPlayerScreen(
     var sparringGame by remember(lesson.id) { mutableStateOf(ChessGame(sparringStart)) }
     var sparringUserMoves by remember(lesson.id) { mutableIntStateOf(0) }
     var botThinking by remember(lesson.id) { mutableStateOf(false) }
+    var evaluatedHash by remember(lesson.id) { mutableStateOf<Long?>(null) }
     var sparringEvalWhiteCp by remember(lesson.id) { mutableIntStateOf(0) }
-    var coachHintStage by remember(lesson.id) { mutableIntStateOf(0) } // 0=off, 1=plan, 2=arrow
-    var sparringArrow by remember(lesson.id) { mutableStateOf<List<BoardArrow>>(emptyList()) }
+    var coachHintStage by remember(lesson.id, stage, sparringGame) { mutableIntStateOf(0) } // 0=off, 1=plan, 2=arrow
+    var sparringArrow by remember(lesson.id, stage, sparringGame) { mutableStateOf<List<BoardArrow>>(emptyList()) }
     val botSelector = remember(engine) { HumanizedBotMoveSelector(engine) }
+
+    val learnerTurn = !botThinking && !sparringGame.status.isOver &&
+        sparringGame.currentPosition.sideToMove == sparringUserSide
+    var moveHint by remember(lesson.id, stage, sparringGame) { mutableStateOf<String?>(null) }
+    if (coachHintStage == 2 && learnerTurn) {
+        LaunchedEffect(lesson.id, stage, sparringGame) {
+            val snap = sparringGame.currentPosition
+            val result = engine.analyzeOnce(snap.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 220L))
+            val best = result.bestMoveUci?.let(snap::findLegalUciMove)
+            if (best != null) {
+                sparringArrow = listOf(BoardArrow(best.from.index, best.to.index, ArrowKind.BEST_MOVE))
+                moveHint = "${SanCodec.toSan(snap, best)} · ${best.from} to ${best.to}"
+            } else {
+                moveHint = "Move suggestion unavailable. Follow the plan and check for threats."
+            }
+        }
+    }
 
     LaunchedEffect(lesson.id, stage, sparringGame.moves.size) {
         if (stage != 4) return@LaunchedEffect
@@ -255,29 +286,17 @@ internal fun MasterclassPlayerScreen(
         } else if (!sparringGame.status.isOver) {
             val res = engine.analyzeOnce(snap.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 150L))
             if (sparringGame.currentPosition.zobristHash == snap.zobristHash) {
-                res.primaryLine?.score?.toWhiteCp(snap.sideToMove)?.let { sparringEvalWhiteCp = it }
+                res.primaryLine?.score?.toWhiteCp(snap.sideToMove)?.let { sparringEvalWhiteCp = it; evaluatedHash = snap.zobristHash }
             }
         }
     }
 
     val userPovCp = if (sparringUserSide == ChessColor.WHITE) sparringEvalWhiteCp else -sparringEvalWhiteCp
-    val userWonGame = (sparringUserSide == ChessColor.WHITE && sparringGame.status.resultString == "1-0") ||
-        (sparringUserSide == ChessColor.BLACK && sparringGame.status.resultString == "0-1")
-    val isDrawOver = sparringGame.status.isOver && sparringGame.status.resultString == "1/2-1/2"
-    val sparringObjectiveMet = when (mc.sparring.objectiveType) {
-        "CHECKMATE" -> userWonGame || (sparringUserMoves >= mc.sparring.minUserMoves && userPovCp >= 450)
-        "HOLD_DRAW" -> isDrawOver || userWonGame || (sparringUserMoves >= mc.sparring.minUserMoves && userPovCp >= mc.sparring.targetCp)
-        "WIN_ADVANTAGE" -> userWonGame || (sparringUserMoves >= mc.sparring.minUserMoves && userPovCp >= mc.sparring.targetCp)
-        else -> userWonGame || (sparringUserMoves >= mc.sparring.minUserMoves && userPovCp >= -100)
-    }
+    val evaluated = !botThinking && evaluatedHash == sparringGame.currentPosition.zobristHash
+    val sparringObjectiveMet = sparringMet(mc.sparring, sparringGame, sparringUserSide, sparringUserMoves, userPovCp.takeIf { evaluated })
 
-    val stageLabel = when (stage) {
-        1 -> "1 · Model game"
-        2 -> "2 · Why check"
-        3 -> "3 · Drills"
-        4 -> "4 · Sparring"
-        else -> "5 · Playbook"
-    }
+    val stageLabel = "$stage · ${lessonStages[stage - 1]}"
+    var stageMenu by remember { mutableStateOf(false) }
 
     // Compute board props for active stage
     val activeFrame = mc.frames.getOrNull(frameIdx)
@@ -307,7 +326,12 @@ internal fun MasterclassPlayerScreen(
         }
         2 -> {
             boardFlipped = contrastStart.sideToMove == ChessColor.BLACK
-            if (contrastTab == 0) {
+            if (prediction == null) {
+                boardPos = contrastStart
+                boardLastMove = null
+                boardArrows = emptyList()
+                boardHighlights = emptyList()
+            } else if (contrastTab == 0) {
                 val p = badLinePositions[badLinePly.coerceIn(badLinePositions.indices)]
                 boardPos = p.first
                 boardLastMove = p.second
@@ -354,47 +378,52 @@ internal fun MasterclassPlayerScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .chessSessionWidth()
             .background(palette.pageBackground)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = ChessMeSpacing.page)
     ) {
         // 5-Stage Progress Header
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ChessMeIconButton(
                 icon = Icons.Outlined.Close,
-                contentDescription = "Close masterclass",
+                contentDescription = "Close lesson",
                 onClick = { tts.stop(); onClose() }
             )
             Column(modifier = Modifier.weight(1f)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (seg in 1..5) {
-                        val canJump = seg <= maxReachedStage
+                    for (seg in 1..lessonStages.size) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(16.dp)
-                                .then(if (canJump) Modifier.clickable { stage = seg } else Modifier),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(if (seg <= stage) palette.accent else palette.raisedSurface)
-                            )
-                        }
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (seg <= stage) palette.accent else palette.raisedSurface)
+                        )
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stageLabel, style = ChessMeTypography.bodySmall, color = palette.accent)
-                    Text("Tier ${lesson.tier} · +${lesson.xpReward} XP", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                if (maxReachedStage == 1) {
+                    Text(stageLabel, style = ChessMeTypography.bodySmall, color = palette.accent, modifier = Modifier.padding(top = 4.dp))
+                } else {
+                    Box {
+                        ChessMeTextButton("$stageLabel ▾", { stageMenu = true })
+                        DropdownMenu(expanded = stageMenu, onDismissRequest = { stageMenu = false }) {
+                            lessonStages.take(maxReachedStage).forEachIndexed { index, label ->
+                                DropdownMenuItem(
+                                    text = { Text("${index + 1} · $label") },
+                                    onClick = {
+                                        stage = index + 1
+                                        stageMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
             ChessMeIconButton(
@@ -404,7 +433,7 @@ internal fun MasterclassPlayerScreen(
                     if (!preferences.ttsEnabled) return@ChessMeIconButton
                     val spoken = when (stage) {
                         1 -> activeWhatIf?.commentary ?: "${activeFrame?.headline.orEmpty()}. ${activeFrame?.body.orEmpty()}"
-                        2 -> if (contrastTab == 0) mc.contrast.badExplanation else mc.contrast.goodExplanation
+                        2 -> if (prediction == null) "Which move applies the lesson?" else if (contrastTab == 0) mc.contrast.badExplanation else mc.contrast.goodExplanation
                         3 -> CoachExplanationGenerator.toSpokenTts("", drillFeedback)
                         4 -> "${mc.sparring.goal}. ${mc.sparring.coachPlanHint}"
                         else -> "Masterclass completed. ${mc.triggers.joinToString(". ")}"
@@ -418,17 +447,26 @@ internal fun MasterclassPlayerScreen(
             text = lesson.title,
             style = ChessMeTypography.headlineMedium,
             color = palette.primaryText,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(bottom = 8.dp).semantics { heading() }
         )
 
+        if ((stage == 2 && prediction == null) || (stage == 3 && !drillSolved)) {
+            val side = if (boardPos.sideToMove == ChessColor.BLACK) "Black to move" else "White to move"
+            Text(if (waitingDrillReply && stage == 3) "Opponent’s reply" else side,
+                style = ChessMeTypography.bodySmall, color = palette.accent)
+            Text(
+                if (stage == 2) "Which move applies the lesson?" else curDrill?.prompt.orEmpty(),
+                style = ChessMeTypography.bodyMedium, color = palette.primaryText,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
         // Stage 4 live eval strip
-        if (stage == 4) {
-            val whitePct = (WinProbabilityModel.winPercentFromWhiteCp(sparringEvalWhiteCp) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
+        if (stage == 4 && evaluated) {
+            val learnerPct = (WinProbabilityModel.winPercentFromWhiteCp(userPovCp) / 100.0).toFloat().coerceIn(0.05f, 0.95f)
             val evalStr = run {
-                val p = sparringEvalWhiteCp / 100.0
-                if (sparringEvalWhiteCp >= 0) "+%.1f".format(p) else "%.1f".format(p)
+                val p = userPovCp / 100.0
+                if (userPovCp >= 0) "+%.1f".format(p) else "%.1f".format(p)
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -443,9 +481,9 @@ internal fun MasterclassPlayerScreen(
                         .background(palette.evalBarDark)
                         .border(0.5.dp, palette.hairline, RoundedCornerShape(4.dp))
                 ) {
-                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(whitePct).background(palette.evalBarLight))
+                    Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(learnerPct).background(palette.accent))
                 }
-                Text(evalStr, style = ChessMeTypography.monoSmall, color = palette.secondaryText)
+                Text("You · $evalStr", style = ChessMeTypography.monoSmall, color = palette.secondaryText)
             }
         }
 
@@ -453,7 +491,7 @@ internal fun MasterclassPlayerScreen(
         ChessBoard(
             position = boardPos,
             flipped = boardFlipped,
-            interactive = (stage == 3 && !drillSolved && !waitingDrillReply) || (stage == 4 && !botThinking && !sparringGame.status.isOver),
+            interactive = (stage == 3 && !drillSolved && !waitingDrillReply) || (stage == 4 && learnerTurn),
             allowedSide = when (stage) {
                 3 -> drillPos.sideToMove
                 4 -> sparringUserSide
@@ -469,54 +507,51 @@ internal fun MasterclassPlayerScreen(
             onMoveAttempt = { move ->
                 if (stage == 3 && curDrill != null && !drillSolved && !waitingDrillReply) {
                     val uci = move.toUci()
+                    val token = ++attempt
                     val san = SanCodec.toSan(drillPos, move)
                     val expected = curDrill.solutionUci.getOrNull(drillMoveStep)
                     val afterMove = drillPos.makeMove(move)
                     val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                    val isAcceptedAlt = drillMoveStep == 0 && uci in curDrill.acceptableUci
+                    val isAcceptedAlt = curDrill.solutionUci.size == 1 && drillMoveStep == 0 && uci in curDrill.acceptableUci
                     if (uci == expected || isImmediateMate || isAcceptedAlt) {
                         drillPos = afterMove
                         drillLastMove = move.from to move.to
                         drillMoveStep++
                         drillShowHint = false
+                        firstHint = false
                         drillRefutationArrow = emptyList()
                         feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
                         if (isImmediateMate || isAcceptedAlt || drillMoveStep >= curDrill.solutionUci.size) {
                             drillSolved = true
                             drillFeedback = curDrill.successBody
-                            if (drillIdx == mc.drills.lastIndex) allDrillsDone = true
+                            journalRepo.recordPractice("${lesson.id}/$drillIdx", lesson.id, !assisted)
                         } else {
-                            drillFeedback = "Strong move ($san)! Keep calculating after the opponent's reply."
+                            drillFeedback = "$san. Keep calculating after the opponent’s reply."
                         }
                     } else {
                         feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                        val scripted = curDrill.refutations[uci]
+                        assisted = true
+                        val scripted = if (drillMoveStep == 0) curDrill.refutations[uci] else null
                         if (scripted != null) {
                             drillFeedback = scripted
                             drillRefutationArrow = emptyList()
                         } else {
                             val posAfterWrong = drillPos.makeMove(move)
-                            val moverSide = drillPos.sideToMove
-                            drillFeedback = "Checking $san with Stockfish..."
+                            drillFeedback = "Checking $san…"
                             scope.launch {
                                 val res = engine.analyzeOnce(posAfterWrong.toFen(), EngineSearchConfig(multiPv = 1, depth = 8, moveTimeMs = 180L))
+                                if (token != attempt || drillSolved || curDrill != mc.drills.getOrNull(drillIdx)) return@launch
                                 val repMove = res.bestMoveUci?.let { posAfterWrong.findLegalUciMove(it) }
                                 val repSan = repMove?.let { SanCodec.toSan(posAfterWrong, it) }
-                                val cpMover = res.primaryLine?.score?.toWhiteCp(posAfterWrong.sideToMove)?.let { wcp ->
-                                    if (moverSide == ChessColor.WHITE) wcp else -wcp
-                                } ?: 0
-                                drillRefutationArrow = if (repMove != null && cpMover < 150) {
-                                    listOf(BoardArrow(repMove.from.index, repMove.to.index, ArrowKind.THREAT))
-                                } else emptyList()
+                                drillRefutationArrow = emptyList()
                                 drillFeedback = when {
-                                    cpMover >= 150 -> "$san is playable, though there's an even stronger thematic move here. Look for the lesson's key principle!"
-                                    repSan != null -> "$san allows $repSan (shown in amber/red). Look for the forcing idea that fulfills the principle!"
-                                    else -> "$san doesn't solve the position — scan Checks, Captures & Threats again."
+                                    repSan != null -> "After $san, consider $repSan. Try the lesson line. ${curDrill.explanation}"
+                                    else -> "$san differs from the example. ${curDrill.explanation}"
                                 }
                             }
                         }
                     }
-                } else if (stage == 4 && !botThinking && !sparringGame.status.isOver) {
+                } else if (stage == 4 && learnerTurn) {
                     sparringGame = sparringGame.playMove(move)
                     sparringUserMoves++
                     sparringArrow = emptyList()
@@ -532,91 +567,97 @@ internal fun MasterclassPlayerScreen(
             }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(ChessMeSpacing.gap))
 
         // Stage-Specific Teaching Dock
         when (stage) {
             1 -> {
-                val wif = activeWhatIf
-                HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (wif != null) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(wif.label, style = ChessMeTypography.titleMedium, color = palette.negative)
-                                Text("Back to main", style = ChessMeTypography.labelMedium, color = palette.accent, modifier = Modifier.clickable { activeWhatIf = null })
-                            }
-                            Text(wif.commentary, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ChessMeSecondaryButton("Prev", enabled = whatIfPly > 0, onClick = { whatIfPly = (whatIfPly - 1).coerceAtLeast(0) }, modifier = Modifier.weight(1f).height(38.dp))
-                                ChessMeSecondaryButton(
-                                    text = if (whatIfPly < whatIfPositions.lastIndex) "Next (${whatIfPly + 1}/${whatIfPositions.size})" else "Return",
-                                    selected = true,
-                                    onClick = { if (whatIfPly < whatIfPositions.lastIndex) whatIfPly++ else activeWhatIf = null },
-                                    modifier = Modifier.weight(1.5f).height(38.dp)
+                val branch = activeWhatIf
+                Column(verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                    if (branch != null) {
+                        Text(branch.label, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                        Text(branch.commentary, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                        ChessMeBoardActions(
+                            primary = { action ->
+                                ChessMePrimaryButton(
+                                    if (whatIfPly < whatIfPositions.lastIndex) "Next move" else "Back to main",
+                                    {
+                                        if (whatIfPly < whatIfPositions.lastIndex) whatIfPly++
+                                        else activeWhatIf = null
+                                    },
+                                    action
                                 )
+                            },
+                            secondary = { action ->
+                                ChessMeTextButton("Previous move", {
+                                    whatIfPly = (whatIfPly - 1).coerceAtLeast(0)
+                                }, action, enabled = whatIfPly > 0)
                             }
-                        } else if (activeFrame != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        )
+                        if (whatIfPly < whatIfPositions.lastIndex) {
+                            ChessMeTextButton("Back to main", { activeWhatIf = null })
+                        }
+                    } else {
+                        if (activeFrame != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 if (activeFrame.moveSan.isNotBlank()) AlgebraicMoveKeycap(activeFrame.moveSan, highlighted = true)
-                                Text("Frame ${frameIdx + 1} of ${mc.frames.size}", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                                Text("${frameIdx + 1} of ${mc.frames.size}", style = ChessMeTypography.monoSmall,
+                                    color = palette.secondaryText, modifier = Modifier.padding(vertical = 4.dp))
                             }
-                            Text(activeFrame.headline, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                            if (activeFrame.headline.substringAfterLast(". ") != activeFrame.moveSan) {
+                                Text(activeFrame.headline, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                            }
                             Text(activeFrame.body, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
-
-                            if (activeFrame.whatIfs.isNotEmpty()) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    activeFrame.whatIfs.forEach { branch ->
-                                        Box(
-                                            modifier = Modifier
-                                                .sizeIn(minHeight = 34.dp)
-                                                .clip(ChessMeRadii.control)
-                                                .background(palette.accentSoft)
-                                                .border(1.dp, palette.accent.copy(alpha = 0.5f), ChessMeRadii.control)
-                                                .clickable(role = Role.Button) {
-                                                    activeWhatIf = branch
-                                                    whatIfPly = 1.coerceAtMost(branch.movesUci.size)
-                                                }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(branch.label, style = ChessMeTypography.bodySmall, color = palette.accent)
+                        }
+                        ChessMeBoardActions(
+                            primary = { action ->
+                                ChessMePrimaryButton(
+                                    text = if (frameIdx < mc.frames.lastIndex) "Next move" else "Compare the moves",
+                                    onClick = {
+                                        if (frameIdx < mc.frames.lastIndex) {
+                                            frameIdx++
+                                            feedback.play(BoardSoundEvent.MOVE, preferences.soundEnabled, preferences.hapticsEnabled)
+                                        } else {
+                                            stage = 2
+                                            maxReachedStage = maxOf(maxReachedStage, 2)
+                                            journalRepo.saveLessonProgress(lesson.id, step = 2, mastered = false)
                                         }
-                                    }
-                                }
+                                    },
+                                    modifier = action
+                                )
+                            },
+                            secondary = { action ->
+                                ChessMeTextButton("Previous move", { frameIdx-- }, action, enabled = frameIdx > 0)
                             }
+                        )
+                        activeFrame?.whatIfs?.forEach { alternative ->
+                            ChessMeTextButton(alternative.label, {
+                                activeWhatIf = alternative
+                                whatIfPly = 1.coerceAtMost(alternative.movesUci.size)
+                            })
                         }
                     }
                 }
-
-                Row(modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChessMeSecondaryButton(
-                        text = "Prev",
-                        leadingIcon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                        enabled = frameIdx > 0,
-                        onClick = { activeWhatIf = null; frameIdx = (frameIdx - 1).coerceAtLeast(0) },
-                        modifier = Modifier.weight(0.9f).height(46.dp)
-                    )
-                    ChessMePrimaryButton(
-                        text = if (frameIdx < mc.frames.lastIndex) "Next move →" else "Compare Mistake & Why →",
-                        onClick = {
-                            activeWhatIf = null
-                            if (frameIdx < mc.frames.lastIndex) {
-                                frameIdx++
-                                feedback.play(BoardSoundEvent.MOVE, preferences.soundEnabled, preferences.hapticsEnabled)
-                            } else {
-                                stage = 2
-                                maxReachedStage = maxOf(maxReachedStage, 2)
-                                journalRepo.saveLessonProgress(lesson.id, step = 2, mastered = false)
-                            }
-                        },
-                        modifier = Modifier.weight(1.5f)
-                    )
-                }
+                Spacer(Modifier.height(ChessMeSpacing.page))
             }
 
-            2 -> {
+            2 -> if (prediction == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(mc.contrast.goodMoveSan, mc.contrast.badMoveSan).sorted().forEach { candidate ->
+                        ChessMeSecondaryButton(candidate, {
+                            prediction = candidate
+                            contrastTab = if (candidate == mc.contrast.goodMoveSan) 1 else 0
+                        }, Modifier.weight(1f))
+                    }
+                }
+            } else {
+                Text("Your prediction · $prediction", style = ChessMeTypography.bodyMedium, color = palette.primaryText,
+                    modifier = Modifier.padding(bottom = 8.dp))
                 ChessMeSegmentedControl(
-                    options = listOf("Mistake (${mc.contrast.badMoveSan})", "GM Move (${mc.contrast.goodMoveSan})"),
+                    options = listOf("Compare ${mc.contrast.badMoveSan}", "Lesson · ${mc.contrast.goodMoveSan}"),
                     selectedIndex = contrastTab,
                     onSelected = { contrastTab = it },
                     modifier = Modifier.padding(bottom = 10.dp)
@@ -625,16 +666,16 @@ internal fun MasterclassPlayerScreen(
                 HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (contrastTab == 0) {
-                            Text("Why ${mc.contrast.badMoveSan} fails", style = ChessMeTypography.titleMedium, color = palette.negative)
+                            Text("After ${mc.contrast.badMoveSan}", style = ChessMeTypography.titleMedium, color = palette.negative)
                             Text(mc.contrast.badExplanation, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                             if (badLinePositions.size > 2) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ChessMeSecondaryButton("Start", onClick = { badLinePly = 1 }, modifier = Modifier.weight(1f).height(36.dp))
+                                    ChessMeSecondaryButton("Start", onClick = { badLinePly = 1 }, modifier = Modifier.weight(1f))
                                     ChessMeSecondaryButton(
-                                        text = if (badLinePly < badLinePositions.lastIndex) "See punishment →" else "Punishment shown",
+                                        text = if (badLinePly < badLinePositions.lastIndex) "Play reply" else "Replay",
                                         selected = true,
                                         onClick = { if (badLinePly < badLinePositions.lastIndex) badLinePly++ else badLinePly = 1 },
-                                        modifier = Modifier.weight(1.5f).height(36.dp)
+                                        modifier = Modifier.weight(1.5f)
                                     )
                                 }
                             }
@@ -677,10 +718,13 @@ internal fun MasterclassPlayerScreen(
                                             preferences.hapticsEnabled
                                         )
                                     }
-                                    .padding(12.dp)
+                                    .heightIn(min = 48.dp).padding(12.dp)
                             ) {
                                 Text(opt, style = ChessMeTypography.bodySmall, color = palette.primaryText)
                             }
+                        }
+                        if (selectedWhyOption >= 0 && !whyAnsweredCorrectly) {
+                            Text("Try again. ${mc.triggers.first()}", style = ChessMeTypography.bodyMedium, color = palette.negative)
                         }
                         if (whyAnsweredCorrectly) {
                             Text(mc.contrast.whyCorrectFeedback, style = ChessMeTypography.bodySmall, color = palette.positive)
@@ -689,7 +733,7 @@ internal fun MasterclassPlayerScreen(
                 }
 
                 ChessMePrimaryButton(
-                    text = if (whyAnsweredCorrectly) "Start Multi-Move Drills →" else "Answer the 'Why?' check above",
+                    text = if (whyAnsweredCorrectly) "Start practice" else "Choose an answer above",
                     enabled = whyAnsweredCorrectly,
                     onClick = {
                         stage = 3
@@ -704,18 +748,34 @@ internal fun MasterclassPlayerScreen(
                 HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(curDrill?.title ?: "Drill", style = ChessMeTypography.titleMedium, color = palette.primaryText, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(curDrill?.title ?: "Drill", style = ChessMeTypography.titleMedium, color = palette.primaryText, modifier = Modifier.weight(1f))
                             Text("${drillIdx + 1} / ${mc.drills.size}", style = ChessMeTypography.monoSmall, color = palette.accent)
                         }
-                        Text(drillFeedback, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+                        val shownMove = if (drillShowHint) curDrill?.solutionUci?.getOrNull(drillMoveStep)
+                            ?.let(drillPos::findLegalUciMove) else null
+                        if (shownMove != null || drillFeedback != curDrill?.prompt || drillSolved) {
+                            Text(shownMove?.let { "${SanCodec.toSan(drillPos, it)} · ${it.from} to ${it.to}" } ?: drillFeedback,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ChessMeSecondaryButton("Hint", leadingIcon = Icons.Outlined.Lightbulb, onClick = { drillShowHint = true }, modifier = Modifier.weight(1f).height(38.dp))
-                            ChessMeSecondaryButton(
+                            if (!drillSolved) ChessMeTextButton(if (firstHint) "Show move" else "Hint", enabled = !waitingDrillReply, onClick = {
+                                assisted = true
+                                attempt++
+                                if (firstHint) drillShowHint = true else {
+                                    firstHint = true
+                                    drillFeedback = curDrill?.explanation.orEmpty().ifBlank { mc.triggers.first() }
+                                }
+                            }, modifier = Modifier.weight(1f))
+                            ChessMeTextButton(
                                 text = "Retry",
-                                leadingIcon = Icons.Outlined.Refresh,
                                 onClick = {
                                     curDrill?.let { d ->
                                         drillPos = Position.fromFen(d.fen).getOrDefault(Position.INITIAL)
+                                        attempt++
+                                        assisted = true
+                                        firstHint = false
+                                        waitingDrillReply = false
                                         drillMoveStep = 0
                                         drillSolved = false
                                         drillLastMove = null
@@ -724,19 +784,14 @@ internal fun MasterclassPlayerScreen(
                                         drillFeedback = d.prompt
                                     }
                                 },
-                                modifier = Modifier.weight(1f).height(38.dp)
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
 
-                ChessMePrimaryButton(
-                    text = when {
-                        !drillSolved -> "Find the winning move on the board"
-                        drillIdx + 1 < mc.drills.size -> "Next drill (${drillIdx + 2}/${mc.drills.size}) →"
-                        else -> "Start Thematic Sparring →"
-                    },
-                    enabled = drillSolved || allDrillsDone,
+                if (drillSolved) ChessMePrimaryButton(
+                    text = if (drillIdx + 1 < mc.drills.size) "Next drill" else "Play the position",
                     onClick = {
                         if (drillIdx + 1 < mc.drills.size) {
                             drillIdx++
@@ -754,59 +809,61 @@ internal fun MasterclassPlayerScreen(
                 HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Thematic GM Sparring", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                            Text("$sparringUserMoves / ${mc.sparring.minUserMoves} moves", style = ChessMeTypography.monoSmall, color = if (sparringObjectiveMet) palette.positive else palette.accent)
+                            Text("Play the position", style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                            Text(if (mc.sparring.objectiveType == "CHECKMATE") "$sparringUserMoves moves" else "$sparringUserMoves / ${mc.sparring.minUserMoves} moves", style = ChessMeTypography.monoSmall, color = if (sparringObjectiveMet) palette.positive else palette.accent)
                         }
                         Text(mc.sparring.goal, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         if (coachHintStage >= 1) {
-                            Text("GM Plan: ${mc.sparring.coachPlanHint}", style = ChessMeTypography.bodySmall, color = palette.accent)
+                            Text("Plan · ${mc.sparring.coachPlanHint}", style = ChessMeTypography.bodySmall, color = palette.accent)
+                        }
+                        if (coachHintStage == 2 && learnerTurn) {
+                            Text(moveHint ?: "Checking the position…",
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = ChessMeTypography.bodyMedium, color = palette.primaryText)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ChessMeSecondaryButton(
-                                text = if (coachHintStage == 0) "Ask GM plan" else "Show move",
+                                text = if (coachHintStage == 0) "Plan" else "Show move",
                                 leadingIcon = Icons.Outlined.Lightbulb,
-                                onClick = {
-                                    if (coachHintStage == 0) {
-                                        coachHintStage = 1
-                                    } else {
-                                        coachHintStage = 2
-                                        val snap = sparringGame.currentPosition
-                                        scope.launch {
-                                            val res = engine.analyzeOnce(snap.toFen(), EngineSearchConfig(multiPv = 1, depth = 10, moveTimeMs = 220L))
-                                            val best = res.bestMoveUci?.let { snap.findLegalUciMove(it) }
-                                            if (best != null && sparringGame.currentPosition.zobristHash == snap.zobristHash) {
-                                                sparringArrow = listOf(BoardArrow(best.from.index, best.to.index, ArrowKind.BEST_MOVE))
-                                            }
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.weight(1.2f).height(38.dp)
+                                enabled = learnerTurn && coachHintStage < 2,
+                                onClick = { coachHintStage++ },
+                                modifier = Modifier.weight(1.2f)
                             )
                             ChessMeSecondaryButton(
                                 text = "Undo",
                                 enabled = !botThinking && sparringGame.moves.size >= 2,
                                 onClick = {
+                                    evaluatedHash = null
+                                    sparringArrow = emptyList()
                                     sparringGame = sparringGame.undo(2)
                                     sparringUserMoves = (sparringUserMoves - 1).coerceAtLeast(0)
                                 },
-                                modifier = Modifier.weight(0.7f).height(38.dp)
+                                modifier = Modifier.weight(0.7f)
                             )
                             ChessMeSecondaryButton(
                                 text = "Reset",
                                 onClick = {
+                                    evaluatedHash = null
+                                    coachHintStage = 0
+                                    moveHint = null
                                     sparringGame = ChessGame(sparringStart)
                                     sparringUserMoves = 0
                                     sparringArrow = emptyList()
                                 },
-                                modifier = Modifier.weight(0.7f).height(38.dp)
+                                modifier = Modifier.weight(0.7f)
                             )
                         }
                     }
                 }
 
                 ChessMePrimaryButton(
-                    text = if (sparringObjectiveMet) "Objective verified · Unlock GM Playbook →"
-                    else "Play ${(mc.sparring.minUserMoves - sparringUserMoves).coerceAtLeast(1)} solid move(s) to verify",
+                    text = when {
+                        sparringObjectiveMet -> "Goal reached · Review lesson"
+                        sparringGame.status.isOver -> "Goal missed · Reset to try again"
+                        botThinking || sparringGame.currentPosition.sideToMove != sparringUserSide -> "Opponent’s turn"
+                        mc.sparring.objectiveType == "CHECKMATE" -> "Play to checkmate"
+                        else -> if (sparringUserSide == ChessColor.WHITE) "White to move" else "Black to move"
+                    },
                     enabled = sparringObjectiveMet,
                     onClick = {
                         stage = 5
@@ -821,9 +878,9 @@ internal fun MasterclassPlayerScreen(
             else -> {
                 HairlineCard(modifier = Modifier.padding(bottom = 14.dp), accentBorder = palette.accent) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("GM Mental Trigger Checklist", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
+                        Text("What to remember", style = ChessMeTypography.headlineMedium, color = palette.primaryText)
                         Text(
-                            "Mastery Level 2 (Practiced) unlocked! Scheduled for fresh unseen SM-2 spaced recall so you never forget this concept.",
+                            "Lesson complete. A review will appear in daily practice when it’s due.",
                             style = ChessMeTypography.bodySmall,
                             color = palette.accent
                         )
@@ -837,7 +894,7 @@ internal fun MasterclassPlayerScreen(
                 }
 
                 ChessMePrimaryButton(
-                    text = if (nextLessonId != null) "Next Masterclass →" else "Back to Academy",
+                    text = if (nextLessonId != null) "Next lesson" else "Back to Academy",
                     onClick = { if (nextLessonId != null) onNextLesson(nextLessonId) else onClose() },
                     modifier = Modifier.padding(bottom = 20.dp)
                 )

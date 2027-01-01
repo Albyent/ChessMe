@@ -1,0 +1,303 @@
+{
+  "binary": "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19",
+  "counts": {
+    "additional_moves": 14,
+    "chapter_drills": 59,
+    "decisions": 13240,
+    "eco_openings": 3865,
+    "knight_routes": 5,
+    "lesson_drills": 180,
+    "lessons": 60,
+    "lines": 10619,
+    "opening_chapters": 52,
+    "opening_courses": 30,
+    "placement_questions": 16,
+    "positions": 40091,
+    "puzzles": 5500,
+    "sampled_continuations": 1682,
+    "tablebase_positions": 1894,
+    "tier_exams": 48,
+    "vision": 12,
+    "woodpecker_sets": 3
+  },
+  "database": "01e49bd308ab8439369970a0cba2325a372aa7a41246597381882c6966e9e595",
+  "engine": "Stockfish 19",
+  "python_chess": "1.11.2",
+  "reviews": [
+    {
+      "best": 700,
+      "fen": "1Q5r/2pkbbp1/7p/1B1p4/3q4/rP6/2P2PPP/1K1R2R1 b - - 3 30",
+      "key": "additional/02370@0 d7e6",
+      "reason": "Alternate win above +6 at depth 17.",
+      "score": 623
+    },
+    {
+      "best": -18,
+      "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+      "key": "italian_ch5/frame/1@0 c6d4",
+      "reason": "Blackburne Shilling trap shown from the opponent side.",
+      "score": -121
+    },
+    {
+      "best": 768,
+      "fen": "r1bqk2r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+      "key": "t0_03/contrast@0 b1c3",
+      "reason": "Developing a knight while substantially ahead. No claim of uniqueness.",
+      "score": 659
+    },
+    {
+      "best": 1004,
+      "fen": "r1bqk2r/pppp1ppp/2n2n2/4P3/2B5/5N2/PPP2PPP/RNBQK2R w KQkq - 0 5",
+      "key": "t0_06/frame/1@0 e1g1",
+      "reason": "Example of legal castling. White remains winning.",
+      "score": 841
+    },
+    {
+      "best": -745,
+      "fen": "r1bqk2r/ppp2ppp/2nP1n2/8/2B5/5N2/PPP2PPP/RNBQ1RK1 b kq - 0 6",
+      "key": "t0_06/frame/4@0 c7d6",
+      "reason": "Illustrative reply from a losing position in the castling example.",
+      "score": -815
+    },
+    {
+      "best": -795,
+      "fen": "r1bq1rk1/ppp2p1p/2n3pQ/3p4/3P4/3B1N2/PPP2PPP/R1B2RK1 b - - 1 9",
+      "key": "t0_08/frame/4@0 c8e6",
+      "reason": "Opponent permits the demonstration. Already losing.",
+      "score": -950
+    },
+    {
+      "best": 987,
+      "fen": "5rk1/5ppp/8/8/8/3B4/5PPP/3Q2K1 w - - 0 1",
+      "key": "t2_01/frame/1@0 d3h7",
+      "reason": "Checks-first example. The bishop sacrifice also wins.",
+      "score": 790
+    },
+    {
+      "best": -1097,
+      "fen": "3r2k1/5ppp/8/8/3R4/8/2Q2PPP/6K1 b - - 0 1",
+      "key": "t2_03/frame/2@0 d8d4",
+      "reason": "Deliberate recapture error leading to forced mate.",
+      "score": -99998
+    },
+    {
+      "best": -912,
+      "fen": "r1bq1r2/pppnnppk/4p3/3pP1N1/3P4/8/PPP2PPP/RNBQ1RK1 b - - 1 9",
+      "key": "t2_08/frame/4@0 h7g8",
+      "reason": "One losing king retreat after the Greek gift.",
+      "score": -1257
+    },
+    {
+      "best": 36,
+      "fen": "r4rk1/pp1nbppp/2p1p3/1P1p4/P2P4/2P1PN2/3B1PPP/1R3RK1 b - - 0 16",
+      "key": "t3_08/frame/2@0 f8c8",
+      "reason": "Opponent loses time during the minority attack.",
+      "score": -102
+    },
+    {
+      "best": 593,
+      "fen": "1K2k3/1P6/8/8/8/8/2R5/1r6 w - - 0 1",
+      "key": "t5_03/frame/1@0 c2c4",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 400
+    },
+    {
+      "best": 606,
+      "fen": "1K2k3/1P6/8/8/2R5/8/1r6/8 w - - 2 2",
+      "key": "t5_03/frame/3@0 b8a7",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 398
+    },
+    {
+      "best": 644,
+      "fen": "4k3/1P6/1K6/8/2R5/8/1r6/8 w - - 6 4",
+      "key": "t5_03/frame/7@0 b6a6",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 447
+    },
+    {
+      "best": -400,
+      "fen": "4k3/1P6/K7/8/2R5/8/1r6/8 b - - 7 4",
+      "key": "t5_03/frame/8@0 b2a2",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": -665
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "t5_06/frame/1@0 h1a1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 418
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2a1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 470
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2a2",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 467
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2a3",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 426
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2b1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 454
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2c1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 466
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2c2",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 433
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 b2c3",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 425
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1b1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 434
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1c1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 483
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1d1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 452
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1e1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 426
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1g1",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 431
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1h2",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 449
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1h3",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 441
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1h4",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 430
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1h5",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 441
+    },
+    {
+      "best": 544,
+      "fen": "6k1/8/8/8/p7/8/1K6/7R w - - 0 40",
+      "key": "exam_t5_06/alternative@0 h1h6",
+      "reason": "Exact Syzygy outcome preserved, with a different engine evaluation.",
+      "score": 415
+    },
+    {
+      "best": 25,
+      "fen": "rn1qkbnr/ppp2ppp/4p3/3p1b2/2PP1B2/8/PP2PPPP/RN1QKBNR w KQkq - 0 4",
+      "key": "london_ch5/frame/4@0 d1b3",
+      "reason": "Repertoire choice to meet pressure on b2, not claimed best.",
+      "score": -40
+    }
+  ],
+  "sources": {
+    "scripts/academy_v2/__init__.py": "9a57664043d1856eff7dce7fe617d52a2972afd0ee31fe8c9adf1c23cd27f2dc",
+    "scripts/academy_v2/chapter_review.py": "e1dcd25274d0d72eca9c189f64135168c42e9ff6fc4364f51007a4566e34008f",
+    "scripts/academy_v2/common.py": "dde1fd34d8c8ac9e5fd092b55dee12078346f37d968e792edb38b476f30238df",
+    "scripts/academy_v2/courses.py": "0c63840c8ddd0176308a3f7887c31c07391f947d6501c612e32064f54c5e9675",
+    "scripts/academy_v2/diagnostics_and_exams.py": "eb0809b015545b255bd7dd7d2541028d771cd81a0a3d941b136285b0ad225404",
+    "scripts/academy_v2/edition.py": "d12051593026ff6ed3045227b25152a1a11221b14fda584c9fde46cf58825d63",
+    "scripts/academy_v2/exhaustive_chess_audit.py": "bae3a0e60a803f4f198d22747f3e4863030af5e712c916f69c0795604df7cc5b",
+    "scripts/academy_v2/instruction.py": "3a8b7a4ac6c9b34d59b6a375ed07b10e46d2256c88b28a21ee94c7200ed78bda",
+    "scripts/academy_v2/opening_notes.py": "0f6d43f6ac84407d0de413c7a527bc587dae000c2703abe22ac83f2aca7093af",
+    "scripts/academy_v2/opening_starts.py": "7fd9610b635c75a85a0e7d43bfb0dc5e14379bfe10505cbc539991d6cedb2a72",
+    "scripts/academy_v2/openings_black.py": "c75367de220eeff361334221af3488f90bb1bb4662ed5828415da5150936023f",
+    "scripts/academy_v2/openings_white.py": "1d3ef07a9f8025a14d6ba576d3e9bab99f4b68509bed9ec5a5957e0102739f47",
+    "scripts/academy_v2/principles.py": "ded479223917bfc9cfd423d193f6e4653fbe50d4d15ecf498ba75f7944047080",
+    "scripts/academy_v2/stockfish_soundness_audit.py": "bae3a0e60a803f4f198d22747f3e4863030af5e712c916f69c0795604df7cc5b",
+    "scripts/academy_v2/tier0_foundations.py": "e84f6ca3d777cfe986a15060a02248c92f5b90424724dd331e0be023805e995f",
+    "scripts/academy_v2/tier1_blunder_tactics.py": "bb992133f114c0583b724b58c7635e301cdd6d1f9b42f17e46ac4f999101cba8",
+    "scripts/academy_v2/tier2_calculation.py": "3c8463f0b1ab5c170793d3b5caa1ebb60f51804898000ddd27ce31397f9caf5a",
+    "scripts/academy_v2/tier3_imbalances.py": "79c9c18d626c0e72610c558d5878c418df86a78dc75c401088aff57bdd758dbb",
+    "scripts/academy_v2/tier4_prophylaxis.py": "0048fd0b534e025b28626ebd1af5da1585887d12b4990ca07278e3dae57e75cf",
+    "scripts/academy_v2/tier5_endgames.py": "0da8bbfb2a058c93e081fe1b4250051aa51c6bb0436d6ef9e23d9e54f8aa3a91",
+    "scripts/academy_v2/verify_content.py": "03aac2fd301fe3124555b3a0c2829946f9ec7618e8fce8c71247ed9c4c1f86f1",
+    "scripts/academy_v2/vision.py": "28a2611d83555064f135530efa8dd7d7eb4a66d8bebed4d2d7e46c8a037d2e85",
+    "scripts/build_content_db.py": "1c000bf1248395c59638fc7d558d63c80afd3727e9eed48de2cff5db467ae7d7",
+    "scripts/content_gate.py": "0188e977edceebe6acc28b3356c2ce471e1b914f146dafb05c775dcbf352d425",
+    "scripts/convert_pieces_to_vd.py": "8a74e02a9f47be7fbbb55568f75e979ad5c0e80d01556317ed63e15651e5c10e",
+    "scripts/data/alternatives.json": "f3a561e8c051a57fd0198a0faa02d762799503a06c98d1ddae7eaf919a833ac8",
+    "scripts/data/content.json.gz": "79f0bcb2ac9c890a2c53b1ba234a557b1b16bba2eea7de0d73e61550b38ae125",
+    "scripts/data/legal.tsv.gz": "98851fee2153f47eb1a70ddf603e01a0a8dd6ef62420b70657987616100782aa",
+    "scripts/data/opening_sample.json": "c5dc871be372b8401783767f255bb812d375138ac5599f89541f4f04a30363c9",
+    "scripts/data/openings/a.tsv": "3282e4c9155289a29224f9a85fba0decb46efa35c2fa5e39662d2ac48fb0f793",
+    "scripts/data/openings/b.tsv": "2744a3890879bd9dce79093147fe5b6c3a9d9d42a3388af698e67b6829be1c48",
+    "scripts/data/openings/c.tsv": "447bbd4b15d68067b150faf12bf66aa14b18582cf80d736aaa7c0081131806ef",
+    "scripts/data/openings/d.tsv": "1cf4057a8aece94f27bb3f278ad410ee2844831a642364eeceaafa091dbcceda",
+    "scripts/data/openings/e.tsv": "48c6f6645b031a5937c8386839debab0e2e48837251687ba1afb6369677f8546",
+    "scripts/data/puzzles_cc0.csv": "2b5cce33cbf39e507f6b6e715ac29a9c40e57a89939dac1780f9bd4a4b671b9d",
+    "scripts/data/syzygy.json": "b68e7e6c2e72ea045145076d25fb218bc79849007848b50f79b01fd3613e48c0",
+    "scripts/endgames.py": "5b6f1a9c632d7e7ce343aec7a8216868e29a8dbeedf140d826f8fa7c14e3f8fe",
+    "scripts/engine_audit.py": "2d5109777b6864908a219db5e57f8f810f69830603b06d7c634723378269ed0a",
+    "scripts/generate_board_sounds.py": "919e142ffcf60af6b9ea87b17945d23f6861398334ea63a77248005d2864c594",
+    "scripts/generate_pop_sticker_pieces.py": "62d27e74922d1c8b7cce103f226d1b40cd3c2bef94085d170a6c0890dfbc56e6",
+    "scripts/sample_games.py": "3123e18b5408cf45c04d31f4d1f01d3c14511c1e92e671ba9ed12df339bd6a92",
+    "scripts/verify_academy.py": "fa0a850a5f39d66578fa466c19002412e6f8a730352d391776dc15aabdd2fe90"
+  }
+}

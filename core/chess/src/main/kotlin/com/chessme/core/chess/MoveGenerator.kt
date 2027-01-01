@@ -259,7 +259,8 @@ object MoveGenerator {
                                 } else {
                                     addIfLegal(Move(fromSquare, Square(capSq), null, MoveFlag.NORMAL, true))
                                 }
-                            } else if (capSq == position.enPassantSquare) {
+                            } else if (capSq == position.enPassantSquare && board[capSq] == 0 &&
+                                board[(fromSquare.index and 56) + cf] == Piece.of(position.sideToMove.opposite, PieceType.PAWN).code) {
                                 addIfLegal(Move(fromSquare, Square(capSq), null, MoveFlag.EN_PASSANT, true))
                             }
                         }

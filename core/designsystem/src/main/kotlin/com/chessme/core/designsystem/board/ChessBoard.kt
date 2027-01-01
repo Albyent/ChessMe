@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -50,9 +52,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chessme.core.chess.Color as ChessColor
 import com.chessme.core.chess.Move
@@ -102,6 +106,7 @@ data class SquareHighlight(
  * - Inside, Outside, or Off board coordinates with density-scaled typography
  * - 180-degree Tabletop Pass-and-Play dual piece orientation
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChessBoard(
     position: Position,
@@ -177,10 +182,38 @@ fun ChessBoard(
         return true
     }
 
+    fun tapSquare(tapped: Square) {
+        val tapCb = currentOnSquareTapped
+        if (tapCb != null) {
+            tapCb(tapped)
+            return
+        }
+        if (!interactive) return
+        pendingPromotionMoves = emptyList()
+        pendingConfirmMove = null
+
+        val curSel = selectedSquare
+        if (curSel != null) {
+            val matching = legalMoves.filter { it.from == curSel && it.to == tapped }
+            if (matching.isNotEmpty()) {
+                dispatchCandidateMoves(matching)
+                return
+            }
+        }
+        val piece = position.pieceAt(tapped)
+        selectedSquare = if (canControl(piece) && tapped != curSel) tapped else null
+    }
+
+    fun labelColor(square: Square): Int {
+        val background = if (square.isLight) boardColors.lightSquare else boardColors.darkSquare
+        return (if (background.luminance() > .179f) Color.Black else Color.White).toArgb()
+    }
+
     val coordPaint = remember {
         android.graphics.Paint().apply {
             isAntiAlias = true
             typeface = android.graphics.Typeface.MONOSPACE
+            isFakeBoldText = true
         }
     }
 
@@ -237,25 +270,7 @@ fun ChessBoard(
                     .pointerInput(position, flipped, interactive, allowedSide, moveConfirmation, boardPx) {
                         detectTapGestures { offset ->
                             val tapped = offsetToSquare(offset) ?: return@detectTapGestures
-                            val tapCb = currentOnSquareTapped
-                            if (tapCb != null) {
-                                tapCb(tapped)
-                                return@detectTapGestures
-                            }
-                            if (!interactive) return@detectTapGestures
-                            pendingPromotionMoves = emptyList()
-                            pendingConfirmMove = null
-
-                            val curSel = selectedSquare
-                            if (curSel != null) {
-                                val matching = legalMoves.filter { it.from == curSel && it.to == tapped }
-                                if (matching.isNotEmpty()) {
-                                    dispatchCandidateMoves(matching)
-                                    return@detectTapGestures
-                                }
-                            }
-                            val piece = position.pieceAt(tapped)
-                            selectedSquare = if (canControl(piece) && tapped != curSel) tapped else null
+                            tapSquare(tapped)
                         }
                     }
                     .pointerInput(position, flipped, interactive, allowedSide, moveConfirmation, boardPx) {
@@ -377,11 +392,11 @@ fun ChessBoard(
 
                 // 2. Coordinates (Inside edge squares)
                 if (coordinatesMode == CoordinatesMode.INSIDE) {
-                    coordPaint.textSize = (sqSize * 0.22f).coerceIn(coordMinPx, coordMaxPx)
+                    coordPaint.textSize = (sqSize * 0.235f).coerceIn(coordMinPx, coordMaxPx)
                     for (row in 0..7) {
                         val rank = if (flipped) row else 7 - row
                         val sq = Square.of(if (flipped) 7 else 0, rank)
-                        coordPaint.color = (if (sq.isLight) boardColors.darkSquare else boardColors.lightSquare).toArgb()
+                        coordPaint.color = labelColor(sq)
                         drawContext.canvas.nativeCanvas.drawText(
                             "${rank + 1}",
                             sqSize * 0.08f,
@@ -392,7 +407,7 @@ fun ChessBoard(
                     for (col in 0..7) {
                         val file = if (flipped) 7 - col else col
                         val sq = Square.of(file, if (flipped) 7 else 0)
-                        coordPaint.color = (if (sq.isLight) boardColors.darkSquare else boardColors.lightSquare).toArgb()
+                        coordPaint.color = labelColor(sq)
                         val label = "${'a' + file}"
                         val tw = coordPaint.measureText(label)
                         drawContext.canvas.nativeCanvas.drawText(
@@ -443,8 +458,8 @@ fun ChessBoard(
                     val painter = piecePainters[piece] ?: continue
                     drawPiecePainter(
                         painter = painter,
-                        topLeft = tl,
-                        squareSize = sqSize,
+                        topLeft = if (coordinatesMode == CoordinatesMode.INSIDE) tl + Offset(sqSize * .067f, sqSize * .067f) else tl,
+                        squareSize = if (coordinatesMode == CoordinatesMode.INSIDE) sqSize * .866f else sqSize,
                         rotated180 = tabletopRotateBlack && piece.color == ChessColor.BLACK
                     )
                 }
@@ -507,6 +522,39 @@ fun ChessBoard(
                 }
             }
 
+            // Semantics-only hit areas use the same selection, promotion and confirmation logic as touch.
+            if ((interactive || onSquareTapped != null || maxWidth >= 240.dp) &&
+                pendingPromotionMoves.isEmpty() && pendingConfirmMove == null) {
+                Column(Modifier.fillMaxSize()) {
+                    repeat(8) { row ->
+                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                            repeat(8) { col ->
+                                val sq = Square.of(if (flipped) 7 - col else col, if (flipped) row else 7 - row)
+                                val piece = position.pieceAt(sq)
+                                val description = buildString {
+                                    append(sq.toAlgebraic())
+                                    if (piece == null) append(", empty") else {
+                                        append(", ${piece.color.name.lowercase()} ${piece.type.name.lowercase()}")
+                                    }
+                                    if (sq == checkKingSq) append(", in check")
+                                    if (legalTargets.containsKey(sq)) append(", legal destination")
+                                    if (lastMove?.second == sq) append(", last move")
+                                    if (squareHighlights.any { it.square == sq }) append(", highlighted")
+                                }
+                                Box(Modifier.weight(1f).fillMaxHeight().semantics {
+                                    contentDescription = description
+                                    selected = sq == selectedSquare
+                                    if (interactive || onSquareTapped != null) onClick(label = "Choose ${sq.toAlgebraic()}") {
+                                        tapSquare(sq)
+                                        true
+                                    }
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+
             // Promotion chooser overlay (rotates 180° for Black in Tabletop mode)
             if (pendingPromotionMoves.isNotEmpty()) {
                 val rotatePromotion = tabletopRotateBlack && position.sideToMove == ChessColor.BLACK
@@ -514,7 +562,7 @@ fun ChessBoard(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.45f))
-                        .clickable { pendingPromotionMoves = emptyList() },
+                        .clickable(onClickLabel = "Cancel promotion") { pendingPromotionMoves = emptyList() },
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
@@ -525,23 +573,24 @@ fun ChessBoard(
                             rotationZ = if (rotatePromotion) 180f else 0f
                         }
                     ) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier
                                 .border(1.dp, palette.hairline, ChessMeRadii.card)
                                 .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             for (m in pendingPromotionMoves) {
                                 val pt = m.promotion ?: continue
                                 Box(
                                     modifier = Modifier
-                                        .size(56.dp)
+                                        .size(52.dp)
                                         .clip(ChessMeRadii.control)
                                         .background(palette.raisedSurface)
                                         .border(1.dp, palette.hairline, ChessMeRadii.control)
                                         .clickable(role = Role.Button) {
                                             pendingPromotionMoves = emptyList()
-                                            currentOnMoveAttempt(m)
+                                            dispatchCandidateMoves(listOf(m))
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -561,62 +610,61 @@ fun ChessBoard(
             val confirm = pendingConfirmMove
             if (confirm != null) {
                 val sanLabel = remember(position, confirm) { SanCodec.toSan(position, confirm) }
-                Row(
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(10.dp)
                         .clip(ChessMeRadii.control)
                         .background(palette.cardSurface)
                         .border(1.dp, palette.hairline, ChessMeRadii.control)
-                        .padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Play $sanLabel?",
                         style = ChessMeTypography.monoMedium,
-                        color = palette.primaryText,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        color = palette.primaryText
                     )
-                    Box(
-                        modifier = Modifier
-                            .sizeIn(minHeight = 42.dp)
-                            .clip(ChessMeRadii.tag)
-                            .clickable(role = Role.Button) { pendingConfirmMove = null }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Cancel",
-                            style = ChessMeTypography.labelMedium,
-                            color = palette.secondaryText,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .sizeIn(minHeight = 42.dp)
-                            .clip(ChessMeRadii.tag)
-                            .background(palette.accentSoft)
-                            .clickable(role = Role.Button) {
-                                val m = confirm
-                                pendingConfirmMove = null
-                                selectedSquare = null
-                                currentOnMoveAttempt(m)
-                            }
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Confirm",
-                            style = ChessMeTypography.labelMedium,
-                            color = palette.accent,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(ChessMeRadii.tag)
+                                .clickable(role = Role.Button) { pendingConfirmMove = null }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                style = ChessMeTypography.labelMedium,
+                                color = palette.secondaryText,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                                .clip(ChessMeRadii.tag)
+                                .background(palette.accentSoft)
+                                .clickable(role = Role.Button) {
+                                    val m = confirm
+                                    pendingConfirmMove = null
+                                    selectedSquare = null
+                                    currentOnMoveAttempt(m)
+                                }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Confirm",
+                                style = ChessMeTypography.labelMedium,
+                                color = palette.accent,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

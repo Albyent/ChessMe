@@ -200,10 +200,25 @@ class ContentIntegrityTest {
     }
 
     @Test
-    fun all60Masterclasses52OpeningChapters56Exams30CoursesAnd5500PuzzlesAre100PercentFideLegal() {
-        val manifestFile = File("/home/albyent/Projects/ChessMe/.assets-cache/content_verify.json")
+    fun everyLegalMoveAgreesWithIndependentEngines() {
+        val file = File(System.getProperty("academyFixtures", "../../scripts/data"), "legal.tsv.gz")
+        var count = 0
+        java.util.zip.GZIPInputStream(file.inputStream()).bufferedReader().useLines { lines ->
+            lines.forEach { row ->
+                val fen = row.substringBefore('\t')
+                val board = Position.fromFen(fen).getOrThrow()
+                assertEquals(fen, row.substringAfter('\t'), board.legalMoves().map { it.toUci() }.sorted().joinToString(" "))
+                count++
+            }
+        }
+        assertTrue("Incomplete corpus", count > 40_000)
+    }
+
+    @Test
+    fun all60Masterclasses52OpeningChapters64Exams30CoursesAnd5500PuzzlesAre100PercentFideLegal() {
+        val manifestFile = File(System.getProperty("academyFixtures", "../../scripts/data"), "content.json.gz")
         assertTrue("Missing verify manifest", manifestFile.exists())
-        val manifest = json.decodeFromString<VerifyManifest>(manifestFile.readText())
+        val manifest = json.decodeFromString<VerifyManifest>(java.util.zip.GZIPInputStream(manifestFile.inputStream()).bufferedReader().use { it.readText() })
 
         val errors = mutableListOf<String>()
 
@@ -261,7 +276,7 @@ class ContentIntegrityTest {
             }
         }
 
-        assertTrue("v2.0.1 Content FIDE legality failures:\n${errors.joinToString("\n")}", errors.isEmpty())
+        assertTrue("Academy content FIDE legality failures:\n${errors.joinToString("\n")}", errors.isEmpty())
 
         // 4. 30 Opening Course PGNs + all 50 Course Drill Lines + all 3,865 ECO Opening Lines
         assertEquals("Expected 30 courses", 30, manifest.course_lines.size)
@@ -286,7 +301,7 @@ class ContentIntegrityTest {
         }
 
         // 5. ALL 5,500 bundled CC0 puzzles
-        val csvFile = File("/home/albyent/Projects/ChessMe/.assets-cache/puzzles_cc0.csv")
+        val csvFile = File("../../scripts/data/puzzles_cc0.csv")
         assertTrue("Missing puzzles CSV", csvFile.exists())
         var checked = 0
         csvFile.useLines { lines ->

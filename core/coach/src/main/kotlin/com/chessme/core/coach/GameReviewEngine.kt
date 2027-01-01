@@ -10,6 +10,8 @@ import com.chessme.core.chess.SanCodec
  */
 class GameReviewEngine {
 
+    class EvaluationUnavailable : IllegalStateException("No analysis for a playable position")
+
     /**
      * Evaluates a complete game using the supplied [evaluatePosition] callback (typically Stockfish 19 MultiPV=2).
      * Calls [onProgress] with (currentPly, totalPlies) for smooth UI progress reporting.
@@ -23,12 +25,8 @@ class GameReviewEngine {
     ): GameReviewReport {
         if (moves.isEmpty()) {
             return GameReviewReport(
-                whiteAccuracy = 100.0,
-                blackAccuracy = 100.0,
-                estimatedWhiteElo = 1200,
-                estimatedBlackElo = 1200,
                 moves = emptyList(),
-                evalGraphWhiteCp = listOf(20),
+                evalGraphWhiteCp = emptyList(),
                 mistakePlies = emptyList(),
                 whiteSummary = emptyMap(),
                 blackSummary = emptyMap()
@@ -47,15 +45,17 @@ class GameReviewEngine {
         val evals = ArrayList<List<CoachPvCandidate>>(positions.size)
         for (i in positions.indices) {
             onProgress(i, moves.size)
-            evals.add(evaluatePosition(positions[i].toFen()))
+            val candidates = evaluatePosition(positions[i].toFen())
+            if (candidates.isEmpty() && (i < moves.size || positions[i].legalMoves().isNotEmpty())) {
+                throw EvaluationUnavailable()
+            }
+            evals.add(candidates)
         }
 
         val reports = ArrayList<MoveAnalysisReport>(moves.size)
         val graph = ArrayList<Int>(positions.size)
-        graph.add(evals[0].firstOrNull()?.whiteCp ?: 20)
+        graph.add(evals.first().first().whiteCp)
 
-        val whiteAccuracies = ArrayList<Double>()
-        val blackAccuracies = ArrayList<Double>()
         val whiteCounts = LinkedHashMap<MoveClassification, Int>()
         val blackCounts = LinkedHashMap<MoveClassification, Int>()
         val mistakePlies = ArrayList<Int>()
@@ -69,7 +69,7 @@ class GameReviewEngine {
             val beforeCandidates = evals[i]
             val afterCandidates = evals[i + 1]
 
-            val bestBefore = beforeCandidates.firstOrNull()
+            val bestBefore = beforeCandidates.first()
             val secondBestBefore = beforeCandidates.getOrNull(1)
             val bestAfter = afterCandidates.firstOrNull()
 
@@ -77,15 +77,15 @@ class GameReviewEngine {
             val posAfterCheckmate = posAfterLegalEmpty && posAfter.isInCheck(posAfter.sideToMove)
             val posAfterStalemate = posAfterLegalEmpty && !posAfter.isInCheck(posAfter.sideToMove)
 
-            val whiteCpBefore = bestBefore?.whiteCp ?: 0
+            val whiteCpBefore = bestBefore.whiteCp
             val whiteCpAfter = when {
                 posAfterCheckmate -> if (mover == Color.WHITE) 10_000 else -10_000
                 posAfterStalemate -> 0
-                else -> bestAfter?.whiteCp ?: 0
+                else -> requireNotNull(bestAfter).whiteCp
             }
-            val mateBeforeWhite = bestBefore?.mateInWhitePov
+            val mateBeforeWhite = bestBefore.mateInWhitePov
             val mateAfterWhite = when {
-                posAfterCheckmate -> if (mover == Color.WHITE) 0 else 0
+                posAfterCheckmate -> 0
                 posAfterStalemate -> null
                 else -> bestAfter?.mateInWhitePov
             }
@@ -106,11 +106,11 @@ class GameReviewEngine {
             val wpLoss = (wpBefore - wpAfter).coerceAtLeast(0.0)
             val accuracy = WinProbabilityModel.moveAccuracy(wpBefore, wpAfter)
 
-            val bestMoveUci = bestBefore?.pvUci?.firstOrNull()
+            val bestMoveUci = bestBefore.pvUci.firstOrNull()
             val bestMoveSan = bestMoveUci?.let { uci ->
                 posBefore.findLegalUciMove(uci)?.let { SanCodec.toSan(posBefore, it) }
             }
-            val bestLineSan = formatPvToSan(posBefore, bestBefore?.pvUci.orEmpty().take(6))
+            val bestLineSan = formatPvToSan(posBefore, bestBefore.pvUci.take(6))
 
             val openingName = if (i < 16) openingLookup(posAfter.positionKey()) else null
 
@@ -175,10 +175,8 @@ class GameReviewEngine {
             graph.add(whiteCpAfter)
 
             if (mover == Color.WHITE) {
-                whiteAccuracies.add(accuracy)
                 whiteCounts[classification] = (whiteCounts[classification] ?: 0) + 1
             } else {
-                blackAccuracies.add(accuracy)
                 blackCounts[classification] = (blackCounts[classification] ?: 0) + 1
             }
             if (classification.isMistakeOrWorse) {
@@ -186,14 +184,7 @@ class GameReviewEngine {
             }
         }
 
-        val whiteAvg = if (whiteAccuracies.isEmpty()) 100.0 else whiteAccuracies.average()
-        val blackAvg = if (blackAccuracies.isEmpty()) 100.0 else blackAccuracies.average()
-
         return GameReviewReport(
-            whiteAccuracy = whiteAvg,
-            blackAccuracy = blackAvg,
-            estimatedWhiteElo = WinProbabilityModel.estimatePerformanceElo(whiteAvg),
-            estimatedBlackElo = WinProbabilityModel.estimatePerformanceElo(blackAvg),
             moves = reports,
             evalGraphWhiteCp = graph,
             mistakePlies = mistakePlies,

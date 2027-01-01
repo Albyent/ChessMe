@@ -90,13 +90,17 @@ data class MoveAnalysisReport(
 
 @Serializable
 data class GameReviewReport(
-    val whiteAccuracy: Double,
-    val blackAccuracy: Double,
-    val estimatedWhiteElo: Int,
-    val estimatedBlackElo: Int,
     val moves: List<MoveAnalysisReport>,
     val evalGraphWhiteCp: List<Int>,
     val mistakePlies: List<Int>,
     val whiteSummary: Map<MoveClassification, Int>,
     val blackSummary: Map<MoveClassification, Int>
-)
+) {
+    // Recompute from the moves so that reviews saved by older versions follow the same rule.
+    val whiteAccuracy: Double? get() = accuracyFor(Color.WHITE)
+    val blackAccuracy: Double? get() = accuracyFor(Color.BLACK)
+
+    private fun accuracyFor(side: Color): Double? =
+        moves.filter { it.mover == side && it.classification != MoveClassification.BOOK }
+            .takeIf { it.isNotEmpty() }?.map { it.accuracy }?.average()
+}

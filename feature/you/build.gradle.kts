@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.chessme.feature.you"
-    compileSdk = 35
+    compileSdk = libs.versions.androidSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidSdkMinor.get().toInt()
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -22,6 +23,7 @@ dependencies {
     implementation(project(":core:coach"))
     implementation(project(":core:database"))
     implementation(project(":core:designsystem"))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     testImplementation(libs.junit)

@@ -12,13 +12,13 @@ class StockfishEngineTest {
 
     @Test
     fun stockfish19_findsMateInOneAndMultiPv() = runTest {
-        val hostBin = File("/home/albyent/Projects/ChessMe/.assets-cache/stockfish/stockfish-linux-x64")
+        val hostBin = File(System.getenv("STOCKFISH") ?: "../../.assets-cache/stockfish/stockfish-linux-x64")
         val engine = StockfishProcessEngine(binaryPath = hostBin.absolutePath, threads = 2, hashMb = 16)
         val started = engine.ensureStarted()
         assertTrue("Expected Stockfish 19 binary at ${hostBin.absolutePath}", started)
         assertTrue(engine.engineName.contains("Stockfish", ignoreCase = true))
 
-        // White to move, Mate in 1: Qh7# (or Qxf7#)
+        // White to move, Mate in 1: Qxf7#
         val mateIn1Fen = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
         val res = engine.analyzeOnce(
             mateIn1Fen,

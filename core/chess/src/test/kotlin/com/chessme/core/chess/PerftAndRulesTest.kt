@@ -114,7 +114,10 @@ class PerftAndRulesTest {
             game = game.playSan(san)
         }
         assertEquals(3, game.repetitionCount())
-        assertEquals(GameStatus.DRAW_THREEFOLD, game.status)
+        assertEquals(GameStatus.IN_PROGRESS, game.status)
+        assertEquals(GameStatus.DRAW_THREEFOLD, game.drawClaim())
+        for (san in seq) game = game.playSan(san)
+        assertEquals(GameStatus.DRAW_FIVEFOLD, game.status)
 
         val kbVsKbSame = Position.fromFen("4k3/8/8/2b5/8/8/5B2/4K3 w - - 0 1").getOrThrow()
         assertTrue(kbVsKbSame.isInsufficientMaterial())
@@ -136,5 +139,21 @@ class PerftAndRulesTest {
         assertNotNull(knightPromo)
         assertEquals(PieceType.KNIGHT, knightPromo!!.promotion)
         assertEquals("b8=N", SanCodec.toSan(promoPos, knightPromo))
+    }
+
+    @Test fun drawBoundariesAndSpecialMoves() {
+        fun load(f: String) = Position.fromFen(f).getOrThrow()
+        val fen = "4k3/8/8/8/8/8/8/R3K3 w - - "
+        val game = ChessGame(load(fen+"99 51"))
+        assertEquals(GameStatus.DRAW_FIFTY_MOVE, game.drawClaim(game.currentPosition.findLegalUciMove("a1a2")!!))
+        assertEquals(GameStatus.IN_PROGRESS, load(fen+"100 51").status())
+        assertEquals(GameStatus.DRAW_SEVENTY_FIVE, load(fen+"150 76").status())
+        assertEquals(GameStatus.CHECKMATE_WHITE_WINS, load("7k/6Q1/5K2/8/8/8/8/8 b - - 150 76").status())
+        val pinned = "4r1k1/8/8/3pP3/8/8/8/4K3 w - "
+        assertEquals(load(pinned+"d6 0 12").positionKey(), load(pinned+"- 0 12").positionKey())
+        val free = pinned.replace("4r1k1","6k1")
+        assertFalse(load(free+"d6 0 12").positionKey() == load(free+"- 0 12").positionKey())
+        assertTrue(Position.fromFen("4k3/8/8/8/8/8/8/R3K3 w K - 0 1").isFailure)
+        assertTrue(Position.fromFen("4k3/8/8/8/8/8/8/R3K3 w - d6 0 1").isFailure)
     }
 }

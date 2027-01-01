@@ -4,10 +4,16 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.database.sqlite.transaction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.LocalDate
 
 /**
@@ -34,7 +40,7 @@ class UserJournalRepository(context: Context) {
 
     private fun seedStarterJournalIfEmpty() {
         val db = helper.writableDatabase
-        db.rawQuery("SELECT COUNT(*) FROM repertoire_moves", null).use { c ->
+        db.rawQuery("SELECT COUNT(*) FROM user_stats", null).use { c ->
             if (c.moveToFirst() && c.getInt(0) == 0) {
                 val today = todayEpochDay()
                 val starterMoves = listOf(
@@ -64,22 +70,56 @@ class UserJournalRepository(context: Context) {
                 db.insert("user_stats", null, cv)
             }
         }
-        db.rawQuery("SELECT COUNT(*) FROM saved_games", null).use { c ->
-            if (c.moveToFirst() && c.getInt(0) == 0) {
-                // Seed one real annotated sample game (Opera Game) so Analyze has rich immediate history
-                val cv = ContentValues().apply {
-                    put("created_at", System.currentTimeMillis())
-                    put("white_name", "Alex (White)")
-                    put("black_name", "Mateo (1100)")
-                    put("result", "1-0")
-                    put("mode", "BOT")
-                    put("opening_name", "Philidor Defense")
-                    put("pgn", "1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0")
-                    put("white_accuracy", 91.4)
-                    put("black_accuracy", 68.2)
+    }
+
+    private val trainingTables = listOf("opening_chapter_progress", "tier_exam_results",
+        "woodpecker_cycles", "vision_stats", "practice", "study_sessions")
+
+    fun practiceHistory(): Map<String, PracticeRecord> = buildMap {
+        helper.readableDatabase.rawQuery("SELECT * FROM practice", null).use { c ->
+            while (c.moveToNext()) put(c.getString(0), PracticeRecord(
+                c.getString(0), c.getString(1), c.getInt(2), c.getInt(3), c.getLong(4)))
+        }
+    }
+
+    fun recordPractice(id: String, topic: String, independent: Boolean) {
+        val db = helper.writableDatabase
+        db.execSQL("INSERT OR IGNORE INTO practice VALUES (?, ?, 0, 0, 0)", arrayOf(id, topic))
+        db.execSQL("UPDATE practice SET clean=clean+?, assisted=assisted+?, last_day=? WHERE id=?",
+            arrayOf<Any>(if (independent) 1 else 0, if (independent) 0 else 1, todayEpochDay(), id))
+        notifyChanged()
+    }
+
+    fun loadSession(mode: String): StudySession? = helper.readableDatabase.rawQuery(
+        "SELECT payload FROM study_sessions WHERE mode=?", arrayOf(mode)
+    ).use { c ->
+        if (c.moveToFirst()) runCatching {
+            json.decodeFromString<StudySession>(c.getString(0)).also { it.validate() }
+        }.getOrNull() else null
+    }
+
+    fun saveSession(mode: String, session: StudySession) {
+        helper.writableDatabase.transaction {
+            val card = session.current
+            if (session.solved && card != null) {
+                val previous = loadSession(mode)
+                if (previous?.solved != true || previous.current?.id != card.id || previous.day != session.day) {
+                    if (mode.startsWith("tactics/") && card.rating != null && session.help == 0) {
+                        recordPuzzleResult(card.rating, solved = true)
+                    }
+                    recordPractice(card.id, card.topic, session.help == 0)
+                    card.recallId?.let { recordConceptRecall(it, session.help == 0) }
                 }
-                db.insert("saved_games", null, cv)
             }
+            execSQL("INSERT OR REPLACE INTO study_sessions VALUES (?, ?)",
+                arrayOf(mode, json.encodeToString(StudySession.serializer(), session)))
+        }
+        notifyChanged()
+    }
+
+    private fun trainingSnapshot() = trainingTables.associateWith { table ->
+        helper.readableDatabase.rawQuery("SELECT * FROM $table", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.columnNames.associateWith { c.getString(c.getColumnIndexOrThrow(it)) }) }
         }
     }
 
@@ -254,7 +294,7 @@ class UserJournalRepository(context: Context) {
         val cv = ContentValues().apply {
             put("recommended_tier", recommendedTier.coerceIn(0, 5))
             put("diagnostic_completed", 1)
-            put("local_play_elo", estimatedElo.coerceIn(400, 2200))
+            put("placement_estimate", estimatedElo.coerceIn(400, 2200))
         }
         helper.writableDatabase.update("user_stats", cv, "id = 1", null)
         recordActivityAndXp(35)
@@ -571,7 +611,7 @@ class UserJournalRepository(context: Context) {
 
         var stats = UserProfileStats()
         helper.readableDatabase.rawQuery(
-            "SELECT local_play_elo, elo_delta_month, puzzle_rating, puzzle_streak, best_puzzle_streak, daily_streak_days, total_xp, recommended_tier, diagnostic_completed FROM user_stats WHERE id = 1",
+            "SELECT local_play_elo, elo_delta_month, puzzle_rating, puzzle_streak, best_puzzle_streak, daily_streak_days, total_xp, recommended_tier, diagnostic_completed, placement_estimate, last_active_day FROM user_stats WHERE id = 1",
             null
         ).use { c ->
             if (c.moveToFirst()) {
@@ -588,30 +628,47 @@ class UserJournalRepository(context: Context) {
                     middlegameMasteryPct = tierPct(setOf(3, 4)),
                     endgameMasteryPct = tierPct(setOf(5)),
                     recommendedTier = c.getInt(7),
-                    diagnosticCompleted = c.getInt(8) == 1
+                    diagnosticCompleted = c.getInt(8) == 1,
+                    placementEstimate = if (c.isNull(9)) null else c.getInt(9),
+                    lastActiveDay = c.getLong(10)
                 )
             }
         }
         return stats
     }
 
-    fun exportBackupJson(preferences: AppPreferences, allLessons: List<LessonContent>): String {
-        val payload = BackupPayload(
+    private fun backup(preferences: AppPreferences, allLessons: List<LessonContent>) =
+        BackupPayload(
             exportedAtMillis = System.currentTimeMillis(),
             preferences = preferences,
             stats = getUserStats(allLessons),
             lessonProgress = getLessonProgressMap().values.toList(),
             repertoireMoves = getRepertoireMoves(),
-            savedGames = getSavedGames(500)
+            savedGames = getSavedGames(-1),
+            version = 2,
+            training = trainingSnapshot()
         )
-        return json.encodeToString(BackupPayload.serializer(), payload)
-    }
 
-    fun importBackupJson(rawJson: String): Result<AppPreferences> = runCatching {
-        val payload = json.decodeFromString(BackupPayload.serializer(), rawJson)
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
+    fun exportBackupJson(preferences: AppPreferences, allLessons: List<LessonContent>): String =
+        json.encodeToString(BackupPayload.serializer(), backup(preferences, allLessons))
+
+    @OptIn(ExperimentalSerializationApi::class)
+    fun writeBackup(output: OutputStream, preferences: AppPreferences, allLessons: List<LessonContent>) =
+        json.encodeToStream(BackupPayload.serializer(), backup(preferences, allLessons), output)
+
+    @OptIn(ExperimentalSerializationApi::class)
+    fun readBackup(input: InputStream): BackupPayload =
+        json.decodeFromStream(BackupPayload.serializer(), input)
+
+    fun parseBackup(rawJson: String): BackupPayload =
+        json.decodeFromString(BackupPayload.serializer(), rawJson)
+
+    fun importBackupJson(rawJson: String): Result<AppPreferences> =
+        runCatching { restoreBackup(parseBackup(rawJson)) }
+
+    fun restoreBackup(payload: BackupPayload): AppPreferences {
+        require(payload.version in 1..2) { "This backup needs a newer version of ChessMe." }
+        helper.writableDatabase.transaction {
             val cv = ContentValues().apply {
                 put("local_play_elo", payload.stats.localPlayElo)
                 put("elo_delta_month", payload.stats.eloDeltaMonth)
@@ -620,8 +677,22 @@ class UserJournalRepository(context: Context) {
                 put("best_puzzle_streak", payload.stats.bestPuzzleStreak)
                 put("daily_streak_days", payload.stats.dailyStreakDays)
                 put("total_xp", payload.stats.totalXp)
+                put("recommended_tier", payload.stats.recommendedTier)
+                put("diagnostic_completed", if (payload.stats.diagnosticCompleted) 1 else 0)
+                payload.stats.lastActiveDay?.let { put("last_active_day", it) }
+                if (payload.version >= 2) put("placement_estimate", payload.stats.placementEstimate)
             }
-            db.update("user_stats", cv, "id = 1", null)
+            update("user_stats", cv, "id = 1", null)
+            for ((table, rows) in payload.training) {
+                require(table in trainingTables)
+                val columns = rawQuery("SELECT * FROM $table LIMIT 0", null).use { it.columnNames.toSet() }
+                for (row in rows) {
+                    require(row.keys == columns)
+                    if (table == "study_sessions") json.decodeFromString<StudySession>(row.getValue("payload")).validate()
+                    val values = ContentValues().apply { row.forEach { (column, value) -> put(column, value) } }
+                    check(insertWithOnConflict(table, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+                }
+            }
             payload.lessonProgress.forEach { lp ->
                 val lcv = ContentValues().apply {
                     put("lesson_id", lp.lessonId)
@@ -633,11 +704,11 @@ class UserJournalRepository(context: Context) {
                     put("mastery_level", lp.masteryLevel)
                     put("recall_count", lp.recallCount)
                 }
-                db.insertWithOnConflict("lesson_progress", null, lcv, SQLiteDatabase.CONFLICT_REPLACE)
+                insertWithOnConflict("lesson_progress", null, lcv, SQLiteDatabase.CONFLICT_REPLACE)
             }
-            payload.repertoireMoves.forEach { rm -> upsertRepertoireMoveInternal(db, rm) }
+            payload.repertoireMoves.forEach { rm -> upsertRepertoireMoveInternal(this, rm) }
             payload.savedGames.forEach { g ->
-                val exists = db.rawQuery(
+                val exists = rawQuery(
                     "SELECT 1 FROM saved_games WHERE created_at = ? AND pgn = ? LIMIT 1",
                     arrayOf(g.createdAtMillis.toString(), g.pgn)
                 ).use { c -> c.moveToFirst() }
@@ -654,18 +725,15 @@ class UserJournalRepository(context: Context) {
                         g.blackAccuracy?.let { put("black_accuracy", it) }
                         g.reviewJson?.let { put("review_json", it) }
                     }
-                    db.insertWithOnConflict("saved_games", null, gcv, SQLiteDatabase.CONFLICT_IGNORE)
+                    insertWithOnConflict("saved_games", null, gcv, SQLiteDatabase.CONFLICT_IGNORE)
                 }
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         notifyChanged()
-        payload.preferences
+        return payload.preferences
     }
 
-    private class JournalOpenHelper(context: Context) : SQLiteOpenHelper(context, "chessme_journal.db", null, 2) {
+    private class JournalOpenHelper(context: Context) : SQLiteOpenHelper(context, "chessme_journal.db", null, 3) {
         override fun onConfigure(db: SQLiteDatabase) {
             super.onConfigure(db)
             db.enableWriteAheadLogging()
@@ -730,6 +798,7 @@ class UserJournalRepository(context: Context) {
                 )
             """.trimIndent())
             createV2AcademyTables(db)
+            createStudyTables(db)
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -740,6 +809,13 @@ class UserJournalRepository(context: Context) {
                 runCatching { db.execSQL("ALTER TABLE lesson_progress ADD COLUMN recall_count INTEGER NOT NULL DEFAULT 0") }
                 createV2AcademyTables(db)
             }
+            if (oldVersion < 3) createStudyTables(db)
+        }
+
+        private fun createStudyTables(db: SQLiteDatabase) {
+            db.execSQL("ALTER TABLE user_stats ADD COLUMN placement_estimate INTEGER")
+            db.execSQL("CREATE TABLE practice(id TEXT PRIMARY KEY, topic TEXT NOT NULL, clean INTEGER NOT NULL, assisted INTEGER NOT NULL, last_day INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE study_sessions(mode TEXT PRIMARY KEY, payload TEXT NOT NULL)")
         }
 
         private fun createV2AcademyTables(db: SQLiteDatabase) {

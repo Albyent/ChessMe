@@ -19,13 +19,14 @@ val hasReleaseSigning = keystorePropertiesFile.isFile &&
 
 android {
     namespace = "com.chessme.app"
-    compileSdk = 35
+    compileSdk = libs.versions.androidSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidSdkMinor.get().toInt()
     defaultConfig {
         applicationId = "com.chessme.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "2.0.1"
+        targetSdk = libs.versions.androidSdk.get().toInt()
+        versionCode = 6
+        versionName = "3.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -77,7 +78,7 @@ android {
 
     packaging {
         jniLibs {
-            // Required on Android 10-15 (W^X) so native Stockfish binaries extract to nativeLibraryDir with +x
+            // Stockfish runs as a child process from the package manager’s extracted nativeLibraryDir.
             useLegacyPackaging = true
         }
         resources {
@@ -125,3 +126,13 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.espresso.core)
 }
+
+val verifyChessContent = tasks.register<Exec>("verifyChessContent") {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "scripts/content_gate.py")
+}
+val verifyStockfish = tasks.register<Exec>("verifyStockfish") {
+    workingDir(rootProject.projectDir)
+    commandLine("python3", "qa/check_stockfish_elf.py", "--directory", "core/engine/src/main/jniLibs")
+}
+tasks.named("preBuild").configure { dependsOn(verifyChessContent, verifyStockfish) }

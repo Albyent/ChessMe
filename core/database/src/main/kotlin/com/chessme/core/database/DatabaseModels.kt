@@ -200,7 +200,9 @@ data class MultiMoveDrill(
     val successBody: String,
     val arrows: List<LessonArrowSpec> = emptyList(),
     val highlights: List<SquareHighlightSpec> = emptyList(),
-    val acceptableUci: List<String> = emptyList()
+    val acceptableUci: List<String> = emptyList(),
+    val objective: String = "REHEARSE",
+    val explanation: String = ""
 )
 
 @Serializable
@@ -340,7 +342,9 @@ data class PuzzleContent(
     val rating: Int,
     val popularity: Int,
     val themes: List<String>,
-    val primaryMotif: String
+    val primaryMotif: String,
+    val gameUrl: String? = null,
+    val alternatives: Map<Int, List<String>> = emptyMap()
 )
 
 @Serializable
@@ -409,7 +413,9 @@ data class UserProfileStats(
     val middlegameMasteryPct: Int = 0,
     val endgameMasteryPct: Int = 0,
     val recommendedTier: Int = 1,
-    val diagnosticCompleted: Boolean = false
+    val diagnosticCompleted: Boolean = false,
+    val placementEstimate: Int? = null,
+    val lastActiveDay: Long? = null
 )
 
 @Serializable
@@ -420,5 +426,16 @@ data class BackupPayload(
     val stats: UserProfileStats,
     val lessonProgress: List<LessonProgressRecord>,
     val repertoireMoves: List<RepertoireMoveRecord>,
-    val savedGames: List<SavedGameRecord>
+    val savedGames: List<SavedGameRecord>,
+    val training: Map<String, List<Map<String, String>>> = emptyMap()
 )
+
+@Serializable
+data class VisionTask(
+    val id: String, val kind: String, val fen: String, val prompt: String,
+    val target: String, val explanation: String, val hint: String,
+    val movesUci: List<String>, val evidence: List<String>
+)
+
+@Serializable
+data class KnightRoute(val startSq: String, val targetSq: String, val parHops: Int, val blockedSq: String?)

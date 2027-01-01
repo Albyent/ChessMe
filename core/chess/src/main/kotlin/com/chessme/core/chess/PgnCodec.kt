@@ -13,7 +13,19 @@ data class ParsedPgnGame(
     val initialPosition: Position,
     val moves: List<PgnMoveNode>,
     val result: String
-)
+) {
+    /** A setup game may begin on Black's turn at any full-move number. */
+    fun movePrefix(index: Int, compact: Boolean = false): String {
+        require(index >= 0)
+        val halfMove = index + if (initialPosition.sideToMove == Color.BLACK) 1 else 0
+        val number = initialPosition.fullMoveNumber + halfMove / 2
+        return when {
+            halfMove % 2 == 0 -> "$number. "
+            compact && index > 0 -> ""
+            else -> "$number... "
+        }
+    }
+}
 
 object PgnCodec {
 
@@ -230,12 +242,25 @@ data class ChessGame(
     val currentPosition: Position get() = positions.last()
 
     fun repetitionCount(position: Position = currentPosition): Int {
-        val target = position.zobristHash
-        return positions.count { it.zobristHash == target }
+        val target = position.repetitionKey
+        return positions.count { it.repetitionKey == target }
     }
 
     val status: GameStatus
         get() = forcedStatus ?: currentPosition.status(repetitionCount())
+
+    /** A claim may be made at the current position or by declaring the intended legal move. */
+    fun drawClaim(intended: Move? = null): GameStatus? {
+        if (status.isOver) return null
+        val next = if (intended == null) currentPosition else currentPosition.makeMove(
+            currentPosition.findLegalUciMove(intended.toUci()) ?: return null)
+        val occurrences = repetitionCount(next) + if (intended != null) 1 else 0
+        return when {
+            occurrences >= 3 -> GameStatus.DRAW_THREEFOLD
+            next.halfMoveClock >= 100 -> GameStatus.DRAW_FIFTY_MOVE
+            else -> null
+        }
+    }
 
     fun playMove(move: Move, comment: String? = null, nag: String? = null): ChessGame {
         val pos = currentPosition

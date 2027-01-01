@@ -1,5 +1,15 @@
 package com.chessme.feature.you
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -113,6 +123,38 @@ fun YouProfileScreen(
     var restoreJson by remember { mutableStateOf("") }
     var restoreError by remember { mutableStateOf<String?>(null) }
     var backupBanner by remember { mutableStateOf<String?>(null) }
+    val resolver = LocalContext.current.contentResolver
+    var showExport by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var selectedBackup by remember { mutableStateOf<Uri?>(null) }
+    val createDocument = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy = true
+            try {
+                withContext(Dispatchers.IO) {
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).buffered().use {
+                        journalRepo.writeBackup(it, preferences, allLessons)
+                    }
+                }
+                backupBanner = "Backup saved"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                backupBanner = "Could not save the backup. Check available space or choose another folder."
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedBackup = uri
+            restoreJson = ""
+            restoreError = null
+            showRestoreDialog = true
+        }
+    }
     var showRenameDialog by remember { mutableStateOf(false) }
     var draftName by remember(preferences.profileName) { mutableStateOf(preferences.profileName) }
 
@@ -193,35 +235,41 @@ fun YouProfileScreen(
                     icon = Icons.Outlined.Download,
                     contentDescription = "Export JSON backup",
                     onClick = {
-                        val jsonBackup = journalRepo.exportBackupJson(preferences, allLessons)
-                        clipboard.setText(AnnotatedString(jsonBackup))
-                        backupBanner = "Offline JSON backup copied to clipboard"
+                        if (!busy) showExport = true
                     }
                 )
                 ChessMeIconButton(
                     icon = Icons.Outlined.Upload,
                     contentDescription = "Restore JSON backup",
                     onClick = {
-                        restoreError = null
-                        showRestoreDialog = true
+                        if (!busy) {
+                            selectedBackup = null
+                            restoreJson = ""
+                            restoreError = null
+                            showRestoreDialog = true
+                        }
                     }
                 )
             }
         }
 
-        if (backupBanner != null) {
+        if (busy) Text("Updating backup…", color = palette.accent)
+        else if (backupBanner != null) {
             Text(
                 backupBanner!!,
                 style = ChessMeTypography.bodySmall,
                 color = palette.accent,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
 
         HairlineDivider()
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Unified 3-column hairline stat bar (all numbers in calm primary ink!)
+        stats.placementEstimate?.let { estimate ->
+            Text("Placement · $estimate  /  Tier ${stats.recommendedTier}", style = ChessMeTypography.bodyMedium,
+                color = palette.secondaryText, modifier = Modifier.padding(bottom = 10.dp))
+        }
         HairlineCard(modifier = Modifier.padding(bottom = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
@@ -230,7 +278,7 @@ fun YouProfileScreen(
                 StatColumn(
                     label = "Local Elo",
                     value = "${stats.localPlayElo}",
-                    delta = if (stats.eloDeltaMonth != 0) "${if (stats.eloDeltaMonth > 0) "+" else ""}${stats.eloDeltaMonth} vs last mo" else "Rated offline",
+                    delta = if (stats.eloDeltaMonth != 0) "${if (stats.eloDeltaMonth > 0) "+" else ""}${stats.eloDeltaMonth} overall" else "Rated offline",
                     modifier = Modifier.weight(1f)
                 )
                 Box(modifier = Modifier.width(1.dp).height(44.dp).background(palette.hairline))
@@ -268,10 +316,10 @@ fun YouProfileScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     SkillRadarChart(
-                        openings = stats.openingsMasteryPct.coerceAtLeast(15) / 100f,
-                        tactics = stats.tacticsMasteryPct.coerceAtLeast(15) / 100f,
-                        middlegame = stats.middlegameMasteryPct.coerceAtLeast(15) / 100f,
-                        endgames = stats.endgameMasteryPct.coerceAtLeast(15) / 100f,
+                        openings = stats.openingsMasteryPct / 100f,
+                        tactics = stats.tacticsMasteryPct / 100f,
+                        middlegame = stats.middlegameMasteryPct / 100f,
+                        endgames = stats.endgameMasteryPct / 100f,
                         modifier = Modifier.size(104.dp)
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -283,7 +331,7 @@ fun YouProfileScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    "Ten minutes of $weakestPillar drills will balance your play and push your rating higher.",
+                    "Your least practiced area is $weakestPillar. Choose a lesson there for your next session.",
                     style = ChessMeTypography.bodySmall,
                     color = palette.secondaryText
                 )
@@ -688,49 +736,102 @@ fun YouProfileScreen(
         )
     }
 
-    if (showRestoreDialog) {
+    if (showExport) {
         AlertDialog(
-            onDismissRequest = { showRestoreDialog = false },
-            title = { Text("Restore offline backup", style = ChessMeTypography.headlineMedium) },
+            onDismissRequest = { showExport = false },
+            title = { Text("Back up your journal") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Restoring updates your local stats, theme preferences, lessons, and saved games.",
-                        style = ChessMeTypography.bodySmall,
-                        color = palette.secondaryText
-                    )
-                    OutlinedTextField(
-                        value = restoreJson,
-                        onValueChange = {
-                            restoreJson = it
-                            restoreError = null
-                        },
-                        placeholder = { Text("Paste exported ChessMe JSON backup") },
-                        minLines = 4,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (restoreError != null) {
-                        Text(restoreError!!, style = ChessMeTypography.bodySmall, color = palette.negative)
-                    }
+                Column {
+                    Text("Save games, settings, repertoire and training progress. Choose a private location for your file.")
+                    TextButton(onClick = {
+                        showExport = false
+                        scope.launch {
+                            busy = true
+                            try {
+                                val text = withContext(Dispatchers.IO) { journalRepo.exportBackupJson(preferences, allLessons) }
+                                if (text.length > 200_000) {
+                                    backupBanner = "This journal is too large to copy. Save it as a file."
+                                } else {
+                                    clipboard.setText(AnnotatedString(text))
+                                    backupBanner = "Backup copied to clipboard"
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                backupBanner = "Could not copy this backup. Try saving a file."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }) { Text("Copy JSON to clipboard") }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val res = journalRepo.importBackupJson(restoreJson)
-                    if (res.isSuccess) {
-                        val importedPrefs = res.getOrThrow()
-                        scope.launch { prefsRepo.update { importedPrefs } }
-                        backupBanner = "Backup restored cleanly"
-                        restoreError = null
-                        showRestoreDialog = false
+                    showExport = false
+                    createDocument.launch("ChessMe-${java.time.LocalDate.now()}.json")
+                }) { Text("Save file") }
+            },
+            dismissButton = { TextButton(onClick = { showExport = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showRestoreDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showRestoreDialog = false },
+            title = { Text("Restore a backup") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Adds saved games and updates matching training records, repertoire, ratings and preferences. Back up this journal first if you want to keep a copy.")
+                    TextButton(enabled = !busy, onClick = {
+                        openDocument.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    }) { Text(if (selectedBackup == null) "Choose file" else "Choose another file") }
+                    if (selectedBackup == null) {
+                        OutlinedTextField(
+                            value = restoreJson,
+                            onValueChange = { restoreJson = it; restoreError = null },
+                            enabled = !busy,
+                            placeholder = { Text("Or paste your JSON backup") },
+                            minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth()
+                        )
                     } else {
-                        restoreError = "Invalid backup JSON — paste the full exported block"
+                        Text(selectedBackup?.lastPathSegment?.substringAfterLast('/') ?: "File selected")
                     }
-                }) { Text("Restore") }
+                    restoreError?.let { Text(it, color = palette.negative, style = ChessMeTypography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && (selectedBackup != null || restoreJson.isNotBlank()), onClick = {
+                    val file = selectedBackup
+                    busy = true
+                    scope.launch {
+                        try {
+                            val payload = withContext(Dispatchers.IO) {
+                                if (file == null) journalRepo.parseBackup(restoreJson)
+                                else requireNotNull(resolver.openInputStream(file)).buffered().use(journalRepo::readBackup)
+                            }
+                            val updated = withContext(NonCancellable + Dispatchers.IO) {
+                                val imported = journalRepo.restoreBackup(payload)
+                                runCatching { prefsRepo.update { imported } }.isSuccess
+                            }
+                            backupBanner = if (updated) "Backup restored"
+                                else "Journal restored. Settings could not be saved. Check storage and retry."
+                            restoreJson = ""
+                            selectedBackup = null
+                            showRestoreDialog = false
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            restoreError = "Could not restore this backup. Check the file or paste the complete JSON."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(if (busy) "Restoring…" else "Restore") }
             },
             dismissButton = {
-                TextButton(onClick = { showRestoreDialog = false }) { Text("Cancel") }
+                TextButton(enabled = !busy, onClick = { showRestoreDialog = false }) { Text("Cancel") }
             }
         )
     }

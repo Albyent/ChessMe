@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -34,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -43,7 +45,6 @@ import androidx.compose.material.icons.outlined.FastRewind
 import androidx.compose.material.icons.outlined.Flip
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -57,9 +58,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +75,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -104,6 +109,9 @@ import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResF
 import com.chessme.core.designsystem.board.SquareBadge
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
 import com.chessme.core.designsystem.components.ChessMeIconButton
+import com.chessme.core.designsystem.components.chessSessionWidth
+import com.chessme.core.designsystem.components.ChessMeScreenHeader
+import com.chessme.core.designsystem.components.ChessMeTextButton
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.ChessMeSegmentedControl
@@ -115,6 +123,7 @@ import com.chessme.core.designsystem.media.BoardSoundEvent
 import com.chessme.core.designsystem.media.OfflineCoachTts
 import com.chessme.core.designsystem.theme.ChessMeRadii
 import com.chessme.core.designsystem.theme.ChessMeTypography
+import com.chessme.core.designsystem.theme.ChessMeSpacing
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import com.chessme.core.engine.EngineAnalysis
 import com.chessme.core.engine.EngineSearchConfig
@@ -237,13 +246,6 @@ fun AnalyzeHubScreen(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(horizontalAlignment = Alignment.End) {
-                                    if (g.whiteAccuracy != null) {
-                                        Text(
-                                            "%.1f%%".format(g.whiteAccuracy),
-                                            style = ChessMeTypography.monoMedium,
-                                            color = palette.accent
-                                        )
-                                    }
                                     Text("Review →", style = ChessMeTypography.bodySmall, color = palette.accent, maxLines = 1, softWrap = false)
                                 }
                                 Box(
@@ -358,6 +360,7 @@ fun AnalyzeHubScreen(
  * Matches Stitch "Post-Game Coach Review" screen pixel-for-pixel:
  * Unclipped 24dp vertical Eval Bar, Area Eval Graph, Coach "Why" card, Show Best Line, Listen TTS, and Retry Mistakes drill!
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GameReviewScreen(
     gameId: Long,
@@ -386,13 +389,15 @@ fun GameReviewScreen(
             savedGame?.reviewJson?.let { runCatching { json.decodeFromString<GameReviewReport>(it) }.getOrNull() }
         )
     }
-    var reviewProgress by remember(gameId) { mutableStateOf(0f) }
+    var reviewProgress by remember(gameId) { mutableFloatStateOf(0f) }
     var reviewRunning by remember(gameId) { mutableStateOf(false) }
+    var reviewFailed by remember(gameId) { mutableStateOf(false) }
+    var reviewAttempt by remember(gameId) { mutableIntStateOf(0) }
 
     var currentPly by remember(gameId) { mutableIntStateOf(0) }
     var autoPlaying by remember(gameId) { mutableStateOf(false) }
     var showingBestLine by remember(gameId) { mutableStateOf(false) }
-    var bestLinePreviewPos by remember(gameId) { mutableStateOf<Position?>(null) }
+    var previewPosition by remember(gameId) { mutableStateOf<Position?>(null) }
     var flipped by remember(gameId, savedGame?.blackName, preferences.profileName) {
         mutableStateOf(
             savedGame != null &&
@@ -428,13 +433,16 @@ fun GameReviewScreen(
     }
 
     // Automatically run offline Stockfish 19 Game Review if not cached yet (including ECO BOOK detection)
-    LaunchedEffect(gameId, parsedPgn) {
+    LaunchedEffect(gameId, parsedPgn, reviewAttempt) {
         if (report != null || parsedPgn == null || savedGame == null) return@LaunchedEffect
+        reviewFailed = false
+        reviewProgress = 0f
         reviewRunning = true
         val bookByPosKey = HashMap<String, String>()
         var tmpPos = parsedPgn.initialPosition
         val sanAccum = ArrayList<String>(16)
-        for (idx in 0 until minOf(16, parsedPgn.moves.size)) {
+        val bookPlies = if (tmpPos == Position.INITIAL) minOf(16, parsedPgn.moves.size) else 0
+        for (idx in 0 until bookPlies) {
             val node = parsedPgn.moves[idx]
             tmpPos = tmpPos.makeMove(node.move)
             sanAccum.add(node.san)
@@ -444,28 +452,36 @@ fun GameReviewScreen(
             }
         }
         val reviewer = GameReviewEngine()
-        val res = reviewer.reviewGame(
-            initialPosition = parsedPgn.initialPosition,
-            moves = parsedPgn.moves,
-            openingLookup = { posKey -> bookByPosKey[posKey] },
-            evaluatePosition = { fen ->
-                val pos = Position.fromFen(fen).getOrDefault(Position.INITIAL)
-                val analysis = engine.analyzeOnce(
-                    fen,
-                    EngineSearchConfig(multiPv = 2, depth = 10, moveTimeMs = 120L)
-                )
-                analysis.lines.map { line ->
-                    val whiteCp = line.score.toWhiteCp(pos.sideToMove)
-                    val mateWhite = (line.score.toWhitePov(pos.sideToMove) as? EvalScore.Mate)?.moves
-                    CoachPvCandidate(line.pvUci, whiteCp, mateWhite)
+        val res = try {
+            reviewer.reviewGame(
+                initialPosition = parsedPgn.initialPosition,
+                moves = parsedPgn.moves,
+                openingLookup = { posKey -> bookByPosKey[posKey] },
+                evaluatePosition = { fen ->
+                    val pos = Position.fromFen(fen).getOrDefault(Position.INITIAL)
+                    val analysis = engine.analyzeOnce(
+                        fen,
+                        EngineSearchConfig(multiPv = 2, depth = 10, moveTimeMs = 120L)
+                    )
+                    analysis.lines.map { line ->
+                        val whiteCp = line.score.toWhiteCp(pos.sideToMove)
+                        val mateWhite = (line.score.toWhitePov(pos.sideToMove) as? EvalScore.Mate)?.moves
+                        CoachPvCandidate(line.pvUci, whiteCp, mateWhite)
+                    }
+                },
+                onProgress = { idx, total ->
+                    reviewProgress = if (total == 0) 1f else idx.toFloat() / total.toFloat()
                 }
-            },
-            onProgress = { idx, total ->
-                reviewProgress = if (total == 0) 1f else idx.toFloat() / total.toFloat()
-            }
-        )
+            )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            reviewFailed = true
+            return@LaunchedEffect
+        } finally {
+            reviewRunning = false
+        }
         report = res
-        reviewRunning = false
         currentPly = res.mistakePlies.firstOrNull() ?: res.moves.size
         journalRepo.saveGame(
             savedGame.copy(
@@ -498,21 +514,21 @@ fun GameReviewScreen(
     // Best-line playback driven by LaunchedEffect so scrubbing/closing cancels cleanly with zero flicker
     LaunchedEffect(showingBestLine, currentPly, moveReport?.fenBefore) {
         if (!showingBestLine || moveReport == null || moveReport.bestLineSan.isEmpty()) {
-            bestLinePreviewPos = null
+            previewPosition = null
             return@LaunchedEffect
         }
         var p = Position.fromFen(moveReport.fenBefore).getOrDefault(Position.INITIAL)
-        bestLinePreviewPos = p
+        previewPosition = p
         for (san in moveReport.bestLineSan.take(4)) {
             delay(650)
             val m = SanCodec.parseSan(p, san) ?: break
             p = p.makeMove(m)
-            bestLinePreviewPos = p
+            previewPosition = p
         }
     }
-    val displayPos: Position = remember(bestLinePreviewPos, currentPly, parsedPgn, retryMistakesMode, moveReport) {
+    val displayPos: Position = remember(previewPosition, currentPly, parsedPgn, retryMistakesMode, moveReport) {
         when {
-            bestLinePreviewPos != null -> bestLinePreviewPos!!
+            previewPosition != null -> previewPosition!!
             retryMistakesMode && moveReport != null ->
                 Position.fromFen(moveReport.fenBefore).getOrDefault(Position.INITIAL)
             moveReport != null -> Position.fromFen(moveReport.fenAfter).getOrDefault(Position.INITIAL)
@@ -527,10 +543,19 @@ fun GameReviewScreen(
         }
     }
 
-    val currentWhiteCp = moveReport?.evalAfterWhiteCp ?: report?.evalGraphWhiteCp?.firstOrNull() ?: 20
-    val evalLabel = remember(currentWhiteCp, moveReport?.mateAfterWhitePov) {
-        val mate = moveReport?.mateAfterWhitePov
+    val previewingLine = previewPosition != null
+    val beforeMove = retryMistakesMode || currentPly == 0
+    val evaluatedMove = if (currentPly == 0) report?.moves?.firstOrNull() else moveReport
+    val currentWhiteCp = when {
+        previewingLine || evaluatedMove == null -> null
+        beforeMove -> evaluatedMove.evalBeforeWhiteCp
+        else -> evaluatedMove.evalAfterWhiteCp
+    }
+    val mate = if (beforeMove) evaluatedMove?.mateBeforeWhitePov else evaluatedMove?.mateAfterWhitePov
+    val evalLabel = remember(currentWhiteCp, mate) {
         when {
+            currentWhiteCp == null -> "—"
+            mate == 0 -> "#"
             mate != null -> if (mate > 0) "M$mate" else "-M${-mate}"
             else -> {
                 val p = currentWhiteCp / 100.0
@@ -539,324 +564,230 @@ fun GameReviewScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.pageBackground)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        // Top bar matching Stitch Post-Game Coach Review
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ChessMeIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = {
-                        tts.stop()
-                        onBack()
-                    }
-                )
-                Text(
-                    "Game review",
-                    style = ChessMeTypography.headlineMedium,
-                    color = palette.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    val moves = parsedPgn?.moves.orEmpty()
+    var summaryExpanded by rememberSaveable(gameId) { mutableStateOf(false) }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ChessMeIconButton(
-                    icon = Icons.Outlined.Flip,
-                    contentDescription = "Flip board",
-                    selected = flipped,
-                    onClick = { flipped = !flipped }
-                )
-                ChessMeIconButton(
-                    icon = Icons.Outlined.ContentCopy,
-                    contentDescription = "Copy PGN",
-                    selected = copiedPgnBanner,
-                    onClick = {
-                        savedGame?.pgn?.let {
-                            clipboard.setText(AnnotatedString(it))
-                            copiedPgnBanner = true
+    fun selectPly(ply: Int) {
+        autoPlaying = false
+        showingBestLine = false
+        previewPosition = null
+        retryMistakesMode = false
+        retryFeedback = null
+        currentPly = ply.coerceIn(0, moves.size)
+    }
+
+    Column(
+        modifier = Modifier.chessSessionWidth().background(palette.pageBackground)
+            .statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = ChessMeSpacing.page),
+        verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)
+    ) {
+        ChessMeScreenHeader("Game review", onBack = { tts.stop(); onBack() }) {
+            ChessMeIconButton(Icons.Outlined.Flip, "Flip board", { flipped = !flipped }, selected = flipped)
+            ChessMeIconButton(Icons.Outlined.ContentCopy, "Copy PGN", {
+                savedGame?.pgn?.let {
+                    clipboard.setText(AnnotatedString(it))
+                    copiedPgnBanner = true
+                }
+            }, selected = copiedPgnBanner)
+        }
+
+        val squareBadge = if (!retryMistakesMode && previewPosition == null && moveReport != null) {
+            val playedMove = Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)
+            playedMove?.let { SquareBadge(it.to, moveReport.classification) }
+        } else null
+
+        ChessBoard(
+            position = displayPos,
+            flipped = flipped,
+            interactive = retryMistakesMode && moveReport != null,
+            pieceSet = preferences.pieceSet,
+            hatchedDarkSquares = preferences.hatchedDarkSquares,
+            coordinatesMode = preferences.coordinatesMode,
+            lastMove = if (previewPosition == null && !retryMistakesMode && moveReport != null) {
+                Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)?.let { it.from to it.to }
+            } else null,
+            arrows = if (retryMistakesMode || previewPosition != null) emptyList() else moveReport?.arrows.orEmpty(),
+            squareBadge = squareBadge,
+            modifier = Modifier.fillMaxWidth(),
+            onMoveAttempt = { move ->
+                if (retryMistakesMode && moveReport != null) {
+                    val best = moveReport.bestMoveUci
+                    val afterMove = displayPos.makeMove(move)
+                    val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
+                    if (move.toUci() == best || isImmediateMate) {
+                        feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
+                        retryMissesOnCurrent = 0
+                        if (retryIdx + 1 < retryableMistakes.size) {
+                            retryIdx++
+                            currentPly = retryableMistakes[retryIdx]
+                            retryFeedback = "You found ${SanCodec.toSan(displayPos, move)}. Try the next position."
+                        } else {
+                            retryMistakesMode = false
+                            previewPosition = afterMove
+                            retryFeedback = "You found ${SanCodec.toSan(displayPos, move)}. Review complete."
+                        }
+                    } else {
+                        feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
+                        retryMissesOnCurrent++
+                        retryFeedback = if (retryMissesOnCurrent == 1) {
+                            "Not quite — check forcing threats or safer squares and try once more"
+                        } else {
+                            "Hint: try ${moveReport.bestMoveSan ?: "a safer move"} instead"
                         }
                     }
-                )
+                }
+            }
+        )
 
-                if (retryableMistakes.isNotEmpty()) {
-                    ChessMeSecondaryButton(
-                        text = if (retryMistakesMode) "Exit retry" else "Retry ${retryableMistakes.size}",
-                        selected = retryMistakesMode,
-                        onClick = {
-                            autoPlaying = false
-                            showingBestLine = false
-                            bestLinePreviewPos = null
-                            retryMistakesMode = !retryMistakesMode
-                            if (retryMistakesMode) {
-                                retryIdx = 0
-                                retryMissesOnCurrent = 0
-                                currentPly = retryableMistakes.first()
-                                retryFeedback = "Find a stronger move than ${report?.moves?.getOrNull(currentPly - 1)?.san ?: ""}"
-                            } else {
-                                retryFeedback = null
-                            }
-                        },
-                        modifier = Modifier.height(38.dp)
+        if (moves.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlaybackBtn(Icons.Outlined.FastRewind, "Start", Modifier.weight(1f)) { selectPly(0) }
+                PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Prev", Modifier.weight(1f)) {
+                    selectPly(currentPly - 1)
+                }
+                PlaybackBtn(
+                    if (autoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    if (autoPlaying) "Pause" else "Play", Modifier.weight(1f), emphasized = true
+                ) {
+                    showingBestLine = false
+                    previewPosition = null
+                    retryMistakesMode = false
+                    retryFeedback = null
+                    if (!autoPlaying && currentPly == moves.size) currentPly = 0
+                    autoPlaying = !autoPlaying
+                }
+                PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next", Modifier.weight(1f)) {
+                    selectPly(currentPly + 1)
+                }
+                PlaybackBtn(Icons.Outlined.FastForward, "End", Modifier.weight(1f)) { selectPly(moves.size) }
+            }
+            LazyRow(state = notationListState, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                items(moves.size) { index ->
+                    val ply = index + 1
+                    val recordedMove = report?.moves?.getOrNull(index)
+                    val prefix = parsedPgn?.movePrefix(index, compact = true).orEmpty()
+                    AlgebraicMoveKeycap(
+                        notation = "$prefix${moves[index].san}",
+                        highlighted = currentPly == ply && !retryMistakesMode && !previewingLine,
+                        accentBorder = if (recordedMove?.classification?.isMistakeOrWorse == true) palette.negative.copy(alpha = 0.65f) else null,
+                        onClick = { selectPly(ply) }
                     )
                 }
             }
+            HairlineDivider()
         }
+
         if (copiedPgnBanner) {
-            Text("PGN copied to clipboard", style = ChessMeTypography.monoSmall, color = palette.accent, modifier = Modifier.padding(bottom = 4.dp))
+            Text("PGN copied to clipboard", style = ChessMeTypography.bodySmall, color = palette.accent,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
 
         if (reviewRunning) {
-            HairlineCard(modifier = Modifier.padding(vertical = 8.dp)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Analyzing with local Stockfish 19...", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    LinearProgressIndicator(
-                        progress = { reviewProgress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                        color = palette.accent,
-                        trackColor = palette.raisedSurface
-                    )
-                }
-            }
+            Text("Analyzing on this device…", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+            LinearProgressIndicator(
+                progress = { reviewProgress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = palette.accent,
+                trackColor = palette.raisedSurface
+            )
+        }
+        if (reviewFailed) {
+            Text("Analysis was interrupted. Your game is saved.", style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+            ChessMeTextButton("Retry analysis", { reviewAttempt++ })
         }
 
-        // Accuracy & Area Evaluation Graph card
-        report?.let { rep ->
-            HairlineCard(modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("White", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
-                            Text("%.1f%%".format(rep.whiteAccuracy), style = ChessMeTypography.monoMedium, color = palette.primaryText)
-                        }
-                        Text("Est. ${rep.estimatedWhiteElo}", style = ChessMeTypography.monoSmall, color = palette.accent)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Black", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
-                            Text("%.1f%%".format(rep.blackAccuracy), style = ChessMeTypography.monoMedium, color = palette.primaryText)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    EvalAreaGraph(
-                        evalsWhiteCp = rep.evalGraphWhiteCp,
-                        selectedPly = currentPly,
-                        mistakePlies = rep.mistakePlies,
-                        onSelectPly = { ply ->
-                            autoPlaying = false
-                            showingBestLine = false
-                            bestLinePreviewPos = null
-                            retryMistakesMode = false
-                            retryFeedback = null
-                            currentPly = ply
-                        }
-                    )
-                }
+        if (retryFeedback != null) {
+            Text(
+                if (retryMistakesMode) "Retry mistake" else "Mistakes retried",
+                style = ChessMeTypography.titleMedium, color = palette.accent
+            )
+            Text(retryFeedback!!, style = ChessMeTypography.bodyMedium, color = palette.primaryText,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (!retryMistakesMode && previewPosition != null) {
+                ChessMeTextButton("Back to game", { previewPosition = null; retryFeedback = null })
             }
-        }
-
-        // Dynamic-height 32dp Vertical Eval Bar matched exactly to 8x8 ChessBoard width
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val evalBarWidth = 32.dp
-            val gap = 8.dp
-            val boardHeight = (maxWidth - evalBarWidth - gap).coerceAtLeast(180.dp)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalAlignment = Alignment.CenterVertically
+        } else if (moveReport != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                VerticalEvalBar(
-                    whiteCp = currentWhiteCp,
-                    label = evalLabel,
-                    flipped = flipped,
-                    modifier = Modifier
-                        .width(evalBarWidth)
-                        .height(boardHeight)
-                )
-                val squareBadge = if (!retryMistakesMode && bestLinePreviewPos == null && moveReport != null) {
-                    val playedMove = Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)
-                    playedMove?.let { SquareBadge(it.to, moveReport.classification) }
-                } else null
-
-                ChessBoard(
-                    position = displayPos,
-                    flipped = flipped,
-                    interactive = retryMistakesMode && moveReport != null,
-                    pieceSet = preferences.pieceSet,
-                    hatchedDarkSquares = preferences.hatchedDarkSquares,
-                    coordinatesMode = preferences.coordinatesMode,
-                    lastMove = if (bestLinePreviewPos == null && !retryMistakesMode && moveReport != null) {
-                        Position.fromFen(moveReport.fenBefore).getOrNull()?.findLegalUciMove(moveReport.uci)?.let { it.from to it.to }
-                    } else null,
-                    arrows = if (retryMistakesMode || bestLinePreviewPos != null) emptyList() else moveReport?.arrows.orEmpty(),
-                    squareBadge = squareBadge,
-                    modifier = Modifier.weight(1f),
-                    onMoveAttempt = { move ->
-                        if (retryMistakesMode && moveReport != null) {
-                            val best = moveReport.bestMoveUci
-                            val afterMove = displayPos.makeMove(move)
-                            val isImmediateMate = afterMove.isInCheck(afterMove.sideToMove) && afterMove.legalMoves().isEmpty()
-                            if (move.toUci() == best || isImmediateMate) {
-                                feedback.play(BoardSoundEvent.CHECK, preferences.soundEnabled, preferences.hapticsEnabled)
-                                retryMissesOnCurrent = 0
-                                if (retryIdx + 1 < retryableMistakes.size) {
-                                    retryIdx++
-                                    currentPly = retryableMistakes[retryIdx]
-                                    retryFeedback = "Found ${moveReport.bestMoveSan} — next mistake loaded"
-                                } else {
-                                    retryMistakesMode = false
-                                    retryFeedback = "All mistakes retried cleanly"
-                                }
-                            } else {
-                                feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                                retryMissesOnCurrent++
-                                retryFeedback = if (retryMissesOnCurrent == 1) {
-                                    "Not quite — check forcing threats or safer squares and try once more"
-                                } else {
-                                    "Hint: try ${moveReport.bestMoveSan ?: "a safer move"} instead"
-                                }
-                            }
-                        }
-                    }
-                )
+                MoveClassificationLabel(moveReport.classification)
+                if (currentWhiteCp != null) {
+                    Text(evalLabel, style = ChessMeTypography.monoSmall, color = palette.secondaryText,
+                        modifier = Modifier.align(Alignment.CenterVertically))
+                }
             }
+            Text(moveReport.explanation, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                if (moveReport.bestLineSan.isNotEmpty()) {
+                    ChessMeTextButton(if (showingBestLine) "Back to game" else "Show best line", {
+                        autoPlaying = false
+                        showingBestLine = !showingBestLine
+                    })
+                }
+                if (preferences.ttsEnabled) {
+                    ChessMeTextButton("Listen", { tts.speak(moveReport.spokenExplanation) })
+                }
+            }
+        } else if (moves.isNotEmpty() && currentPly == 0) {
+            Text("Starting position", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        if (retryableMistakes.isNotEmpty()) {
+            ChessMeSecondaryButton(
+                text = if (retryMistakesMode) "Exit retry" else "Retry ${retryableMistakes.size}",
+                selected = retryMistakesMode,
+                onClick = {
+                    autoPlaying = false
+                    showingBestLine = false
+                    previewPosition = null
+                    retryMistakesMode = !retryMistakesMode
+                    if (retryMistakesMode) {
+                        retryIdx = 0
+                        retryMissesOnCurrent = 0
+                        currentPly = retryableMistakes.first()
+                        retryFeedback = "Find a stronger move than ${report?.moves?.getOrNull(currentPly - 1)?.san ?: ""}"
+                    } else {
+                        retryFeedback = null
+                    }
+                }
+            )
+        }
 
-        // Coach "Why" Explanation Card
-        HairlineCard(modifier = Modifier.padding(bottom = 10.dp)) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (retryFeedback != null) {
-                    Text(
-                        text = if (retryMistakesMode) "Retry mistake" else "Mistakes retried",
-                        style = ChessMeTypography.titleMedium,
-                        color = palette.accent
+        report?.let { result ->
+            val white = result.whiteAccuracy
+            val black = result.blackAccuracy
+            if (white == null && black == null) {
+                Text(
+                    if (result.moves.isEmpty()) "No moves to review" else "Opening moves only",
+                    style = ChessMeTypography.bodySmall, color = palette.secondaryText
+                )
+            }
+            if (result.evalGraphWhiteCp.size > 1 || white != null || black != null) {
+                HairlineDivider()
+                ChessMeTextButton(
+                    if (summaryExpanded) "Hide review summary" else "Show review summary",
+                    { summaryExpanded = !summaryExpanded }
+                )
+                if (summaryExpanded) {
+                    if (white != null || black != null) {
+                        Text("Accuracy outside the opening book", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            white?.let { Text("White %.1f%%".format(it), style = ChessMeTypography.monoMedium, color = palette.primaryText) }
+                            black?.let { Text("Black %.1f%%".format(it), style = ChessMeTypography.monoMedium, color = palette.primaryText) }
+                        }
+                    }
+                    if (result.evalGraphWhiteCp.size > 1) EvalAreaGraph(
+                        evalsWhiteCp = result.evalGraphWhiteCp,
+                        selectedPly = if (previewingLine) -1 else if (retryMistakesMode) (currentPly - 1).coerceAtLeast(0) else currentPly,
+                        mistakePlies = result.mistakePlies,
+                        onSelectPly = ::selectPly
                     )
-                    Text(retryFeedback!!, style = ChessMeTypography.bodyMedium, color = palette.primaryText)
-                } else if (moveReport != null) {
-                    val moveNumPrefix = "${(moveReport.ply - 1) / 2 + 1}${if ((moveReport.ply - 1) % 2 == 0) ". " else "... "}"
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        AlgebraicMoveKeycap(
-                            notation = "$moveNumPrefix${moveReport.san}${if (moveReport.classification.isMistakeOrWorse) moveReport.classification.symbol else ""}",
-                            highlighted = true
-                        )
-                        MoveClassificationLabel(moveReport.classification)
-                        Text(evalLabel, style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                    }
-                    Text(moveReport.explanation, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (moveReport.bestLineSan.isNotEmpty()) {
-                            ChessMeSecondaryButton(
-                                text = if (showingBestLine) "Back to game" else "Show best line",
-                                leadingIcon = Icons.Outlined.Route,
-                                selected = showingBestLine,
-                                onClick = {
-                                    autoPlaying = false
-                                    showingBestLine = !showingBestLine
-                                },
-                                modifier = Modifier.height(38.dp)
-                            )
-                        }
-                        ChessMeSecondaryButton(
-                            text = "Listen",
-                            leadingIcon = Icons.AutoMirrored.Outlined.VolumeUp,
-                            enabled = preferences.ttsEnabled,
-                            onClick = { if (preferences.ttsEnabled) tts.speak(moveReport.spokenExplanation) },
-                            modifier = Modifier.height(38.dp)
-                        )
-                    }
-                } else {
-                    Text("Starting position", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    Text("Use the playback controls below or tap any point on the eval graph to inspect moves.", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
-                }
-            }
-        }
-
-        // Bottom notation strip + playback controls
-        val moves = parsedPgn?.moves.orEmpty()
-        HairlineCard(modifier = Modifier.padding(bottom = 16.dp)) {
-            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(state = notationListState, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(moves.size) { i ->
-                        val ply = i + 1
-                        val repMove = report?.moves?.getOrNull(i)
-                        val num = if (i % 2 == 0) "${i / 2 + 1}. " else ""
-                        AlgebraicMoveKeycap(
-                            notation = "$num${moves[i].san}",
-                            highlighted = currentPly == ply,
-                            accentBorder = if (repMove?.classification?.isMistakeOrWorse == true) palette.negative.copy(alpha = 0.65f) else null,
-                            onClick = {
-                                autoPlaying = false
-                                bestLinePreviewPos = null
-                                showingBestLine = false
-                                retryMistakesMode = false
-                                retryFeedback = null
-                                currentPly = ply
-                            }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PlaybackBtn(Icons.Outlined.FastRewind, "Start", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = 0
-                    }
-                    PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Prev", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = (currentPly - 1).coerceAtLeast(0)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(40.dp)
-                            .clip(ChessMeRadii.control)
-                            .background(palette.primaryButtonBg)
-                            .clickable(role = Role.Button) {
-                                showingBestLine = false
-                                retryMistakesMode = false
-                                retryFeedback = null
-                                autoPlaying = !autoPlaying
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            if (autoPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (autoPlaying) "Pause" else "Play",
-                            tint = palette.primaryButtonFg,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    PlaybackBtn(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Next", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = (currentPly + 1).coerceAtMost(moves.size)
-                    }
-                    PlaybackBtn(Icons.Outlined.FastForward, "End", Modifier.weight(1f)) {
-                        autoPlaying = false; showingBestLine = false; bestLinePreviewPos = null; retryMistakesMode = false; retryFeedback = null; currentPly = moves.size
-                    }
                 }
             }
         }
@@ -896,9 +827,9 @@ fun GameReviewScreen(
                 accentBorder = palette.accent.copy(alpha = 0.4f)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Recommended GM Academy study", style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                    Text("Lessons to revisit", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                     Text(
-                        "Based on the mistakes detected in this game, study these targeted Masterclasses:",
+                        "These lessons cover decisions from your game.",
                         style = ChessMeTypography.bodySmall,
                         color = palette.secondaryText
                     )
@@ -932,17 +863,22 @@ fun GameReviewScreen(
 }
 
 @Composable
-private fun PlaybackBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, modifier: Modifier, onClick: () -> Unit) {
+private fun PlaybackBtn(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    desc: String,
+    modifier: Modifier,
+    emphasized: Boolean = false,
+    onClick: () -> Unit
+) {
     val palette = LocalChessMePalette.current
     Box(
-        modifier = modifier
-            .height(40.dp)
-            .clip(ChessMeRadii.control)
-            .background(palette.raisedSurface)
+        modifier = modifier.heightIn(min = 48.dp).clip(ChessMeRadii.control)
+            .background(if (emphasized) palette.primaryButtonBg else palette.cardSurface)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = desc, tint = palette.primaryText, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = desc,
+            tint = if (emphasized) palette.primaryButtonFg else palette.primaryText, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1014,7 +950,8 @@ private fun EvalAreaGraph(
             .height(54.dp)
             .clip(ChessMeRadii.tag)
             .background(palette.raisedSurface.copy(alpha = 0.65f))
-            .semantics { contentDescription = "Game evaluation graph, ply $selectedPly of ${evalsWhiteCp.lastIndex}" }
+            .semantics { contentDescription = if (selectedPly < 0) "Game evaluation graph, alternative line shown"
+                else "Game evaluation graph, ply $selectedPly of ${evalsWhiteCp.lastIndex}" }
             .pointerInput(evalsWhiteCp.size) {
                 detectTapGestures { offset ->
                     val ratio = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -1057,7 +994,8 @@ private fun EvalAreaGraph(
         }
 
         // Active scrubber line
-        val selX = selectedPly.coerceIn(0, evalsWhiteCp.lastIndex) * stepX
+        if (selectedPly !in evalsWhiteCp.indices) return@Canvas
+        val selX = selectedPly * stepX
         drawLine(palette.primaryText.copy(alpha = 0.45f), Offset(selX, 0f), Offset(selX, h), strokeWidth = 2f)
     }
 }

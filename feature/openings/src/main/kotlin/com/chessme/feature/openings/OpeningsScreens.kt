@@ -254,15 +254,19 @@ fun OpeningsExplorerScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            WinDrawLossBar(featuredCourse.whiteWinPct, featuredCourse.drawPct, featuredCourse.blackWinPct)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("${featuredCourse.whiteWinPct}% W", style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                                Text("${featuredCourse.drawPct}% D", style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                                Text("${featuredCourse.blackWinPct}% B", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                            if (featuredCourse.masterGames > 0) {
+                                WinDrawLossBar(featuredCourse.whiteWinPct, featuredCourse.drawPct, featuredCourse.blackWinPct)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text("${featuredCourse.whiteWinPct}% W", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                                    Text("${featuredCourse.drawPct}% D", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                                    Text("${featuredCourse.blackWinPct}% B", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                                }
+                                Text("Lichess · ${featuredCourse.masterGames} games in sample", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
                             }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ChessMePrimaryButton(
                                     text = if (dueForFeatured > 0) "Train $dueForFeatured" else "Review line",
@@ -330,7 +334,7 @@ fun OpeningsExplorerScreen(
                                         )
                                     }
                                     Text(
-                                        "${formatGamesCount(line.masterGames)}",
+                                        if (line.masterGames > 0) formatGamesCount(line.masterGames) else "—",
                                         style = ChessMeTypography.monoSmall,
                                         color = palette.mutedText
                                     )
@@ -350,7 +354,7 @@ fun OpeningsExplorerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (sectionIdx == 0) "GM Opening Masterclasses & Courses" else "My repertoire & popular lines",
+                            text = if (sectionIdx == 0) "Opening courses" else "My repertoire & popular lines",
                             style = ChessMeTypography.sectionTitle,
                             color = palette.primaryText,
                             maxLines = 1,
@@ -406,7 +410,7 @@ fun OpeningsExplorerScreen(
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         Text(
-                                            text = "${formatGamesCount(course.masterGames)} games",
+                                            text = if (course.masterGames > 0) "${formatGamesCount(course.masterGames)} games" else "No sample",
                                             style = ChessMeTypography.bodySmall,
                                             color = palette.mutedText,
                                             maxLines = 1,
@@ -417,7 +421,7 @@ fun OpeningsExplorerScreen(
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     if (gmChapters > 0) {
                                         Text(
-                                            text = "GM · $gmChapters ch",
+                                            text = "$gmChapters chapters",
                                             style = ChessMeTypography.monoSmall,
                                             color = palette.accent,
                                             maxLines = 1,
@@ -534,7 +538,7 @@ fun OpeningCourseDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("GM Interactive Masterclass", style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                        Text("Interactive chapters", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                         Text("$doneCount/${chapters.size} done", style = ChessMeTypography.monoSmall, color = palette.accent)
                     }
                     Text(
@@ -589,12 +593,17 @@ fun OpeningCourseDetailScreen(
                 Text("Overview & history", style = ChessMeTypography.titleMedium, color = palette.primaryText)
                 Text(course.summary, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
                 Text(course.history, style = ChessMeTypography.bodySmall, color = palette.mutedText)
-                WinDrawLossBar(course.whiteWinPct, course.drawPct, course.blackWinPct)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("White ${course.whiteWinPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                    Text("Draw ${course.drawPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                    Text("Black ${course.blackWinPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                Text("Lichess · November 2025 · 250,000 rated games, all speeds. Results shown for exact move orders with at least 100 games.", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+                if (course.masterGames > 0) {
+                    WinDrawLossBar(course.whiteWinPct, course.drawPct, course.blackWinPct)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("White ${course.whiteWinPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                        Text("Draw ${course.drawPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                        Text("Black ${course.blackWinPct}%", style = ChessMeTypography.monoSmall, color = palette.mutedText)
+                    }
+                    Text("Lichess · ${course.masterGames} games in sample", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
                 }
+
             }
         }
 
@@ -950,17 +959,10 @@ fun RepertoireTrainerScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             AlgebraicMoveKeycap(notation = moveNum, highlighted = true)
-                            WinDrawLossBar(
-                                whitePct = st?.whiteWinPct ?: 46,
-                                drawPct = st?.drawPct ?: 20,
-                                blackPct = st?.blackWinPct ?: 34,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "${st?.whiteWinPct ?: 46}%",
-                                style = ChessMeTypography.monoSmall,
-                                color = palette.secondaryText
-                            )
+                            if (st != null) {
+                                WinDrawLossBar(st.whiteWinPct, st.drawPct, st.blackWinPct, Modifier.weight(1f))
+                                Text("${st.whiteWinPct}% W", style = ChessMeTypography.monoSmall, color = palette.secondaryText)
+                            } else Text("No sample", style = ChessMeTypography.bodySmall, color = palette.mutedText, modifier = Modifier.weight(1f))
                             Box(
                                 modifier = Modifier
                                     .sizeIn(minWidth = 36.dp, minHeight = 36.dp)

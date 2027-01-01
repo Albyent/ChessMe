@@ -5,22 +5,35 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -33,12 +46,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chessme.core.chess.Color as ChessColor
@@ -47,8 +66,18 @@ import com.chessme.core.coach.MoveClassification
 import com.chessme.core.database.PieceSetId
 import com.chessme.core.designsystem.board.ChessPieceVectorRenderer.drawableResFor
 import com.chessme.core.designsystem.theme.ChessMeRadii
+import com.chessme.core.designsystem.theme.ChessMeSpacing
 import com.chessme.core.designsystem.theme.ChessMeTypography
 import com.chessme.core.designsystem.theme.LocalChessMePalette
+
+@Composable
+fun Modifier.chessSessionWidth(): Modifier {
+    val window = LocalWindowInfo.current.containerSize
+    val maxWidth = if (window.width > window.height && window.height > 0) {
+        with(LocalDensity.current) { window.height.toDp() }.coerceAtLeast(280.dp)
+    } else 560.dp
+    return wrapContentWidth().widthIn(max = maxWidth).fillMaxSize()
+}
 
 /**
  * Unslop signature component: compact 4dp-radius algebraic move keycap styled like a physical scorebook entry.
@@ -66,20 +95,20 @@ fun AlgebraicMoveKeycap(
     val border = accentBorder ?: if (highlighted) palette.accent.copy(alpha = 0.55f) else palette.hairline
     val fg = if (highlighted) palette.accent else palette.primaryText
 
-    Box(
-        modifier = modifier
-            .then(if (onClick != null) Modifier.sizeIn(minHeight = 36.dp) else Modifier)
-            .clip(ChessMeRadii.keycap)
-            .background(bg)
-            .border(1.dp, border, ChessMeRadii.keycap)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
+    val touchTarget = if (onClick == null) Modifier else Modifier
+        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .clip(ChessMeRadii.control)
+        .clickable(role = Role.Button, onClick = onClick)
+    Box(modifier.then(touchTarget), contentAlignment = Alignment.Center) {
         Text(
             text = notation,
             style = ChessMeTypography.monoMedium,
             color = fg,
+            modifier = Modifier
+                .clip(ChessMeRadii.keycap)
+                .background(bg)
+                .border(1.dp, border, ChessMeRadii.keycap)
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -122,31 +151,87 @@ fun ChessMeIconButton(
     tint: Color? = null
 ) {
     val palette = LocalChessMePalette.current
-    val bg = if (selected) palette.accentSoft else palette.cardSurface
-    val border = if (selected) palette.accent.copy(alpha = 0.6f) else palette.hairline
     val iconTint = tint ?: if (selected) palette.accent else palette.primaryText
 
     Box(
         modifier = modifier
-            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(ChessMeRadii.control)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(ChessMeRadii.control)
-                .background(bg)
-                .border(1.dp, border, ChessMeRadii.control),
+            modifier = Modifier.size(36.dp).clip(ChessMeRadii.control)
+                .background(if (selected) palette.accentSoft else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp)
-            )
+            Icon(icon, contentDescription, tint = iconTint, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+fun ChessMeScreenHeader(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val palette = LocalChessMePalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)
+    ) {
+        ChessMeIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onBack)
+        Text(
+            title,
+            style = ChessMeTypography.headlineMedium,
+            color = palette.primaryText,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        actions()
+    }
+}
+
+@Composable
+fun ChessMeTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val palette = LocalChessMePalette.current
+    Box(
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(ChessMeRadii.control)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, style = ChessMeTypography.labelMedium,
+            color = if (enabled) palette.accent else palette.mutedText
+        )
+    }
+}
+
+@Composable
+fun ChessMeBoardActions(
+    primary: @Composable (Modifier) -> Unit,
+    secondary: @Composable (Modifier) -> Unit
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 248.dp * LocalDensity.current.fontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                primary(Modifier.fillMaxWidth())
+                secondary(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                secondary(Modifier.weight(1f))
+                primary(Modifier.weight(1.5f))
+            }
         }
     }
 }
@@ -164,7 +249,7 @@ fun ChessMePrimaryButton(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp),
+            .heightIn(min = 48.dp),
         shape = ChessMeRadii.cta,
         color = bg,
         contentColor = fg
@@ -172,18 +257,16 @@ fun ChessMePrimaryButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .heightIn(min = 48.dp)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = text,
                 style = ChessMeTypography.titleMedium,
                 color = fg,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
         }
     }
@@ -218,12 +301,12 @@ fun ChessMeSecondaryButton(
     CompositionLocalProvider(LocalContentColor provides fg) {
         Row(
             modifier = modifier
-                .height(42.dp)
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(ChessMeRadii.control)
                 .background(bg)
                 .border(1.dp, border, ChessMeRadii.control)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -234,15 +317,13 @@ fun ChessMeSecondaryButton(
                     tint = if (!enabled) palette.mutedText else if (selected) palette.accent else palette.secondaryText,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = text,
                 style = ChessMeTypography.labelMedium,
                 color = fg,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
         }
     }
@@ -258,7 +339,7 @@ fun ChessMeSegmentedControl(
     val palette = LocalChessMePalette.current
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxWidth().selectableGroup()
             .clip(ChessMeRadii.cta)
             .background(palette.raisedSurface)
             .border(1.dp, palette.hairline, ChessMeRadii.cta)
@@ -270,23 +351,23 @@ fun ChessMeSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .heightIn(min = 48.dp)
                     .clip(ChessMeRadii.tag)
                     .background(if (active) palette.cardSurface else Color.Transparent)
                     .then(
                         if (active) Modifier.border(1.dp, palette.hairline, ChessMeRadii.tag)
                         else Modifier
                     )
-                    .clickable(role = Role.Tab) { onSelected(idx) }
-                    .padding(horizontal = 6.dp),
+                    .selectable(selected = active, role = Role.Tab) { onSelected(idx) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
                     style = ChessMeTypography.labelMedium,
                     color = if (active) palette.primaryText else palette.secondaryText,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = 2,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -422,38 +503,45 @@ fun ChessMeBottomBar(
             .navigationBarsPadding()
     ) {
         HairlineDivider()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ChessMeTab.entries.forEach { tab ->
-                val selected = tab == currentTab
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(role = Role.Tab) { onTabSelected(tab) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = if (selected) palette.accent else palette.mutedText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = tab.label,
-                        style = ChessMeTypography.bodySmall,
-                        color = if (selected) palette.accent else palette.mutedText,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scrollable = maxWidth < 304.dp * LocalDensity.current.fontScale
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup()
+                    .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ChessMeTab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    val bringIntoView = remember { BringIntoViewRequester() }
+                    LaunchedEffect(scrollable, selected) {
+                        if (scrollable && selected) bringIntoView.bringIntoView()
+                    }
+                    val weight = when (tab) {
+                        ChessMeTab.OPENINGS -> 1.25f
+                        ChessMeTab.ANALYZE -> 1.15f
+                        else -> 1f
+                    }
+                    val tabWidth = if (scrollable) Modifier.widthIn(min = 64.dp) else Modifier.weight(weight)
+                    val foreground = if (selected) palette.accent else palette.mutedText
+                    Column(
+                        modifier = tabWidth.bringIntoViewRequester(bringIntoView)
+                            .heightIn(min = 56.dp)
+                            .selectable(selected = selected, role = Role.Tab) { onTabSelected(tab) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(width = 36.dp, height = 24.dp)
+                                .clip(ChessMeRadii.control)
+                                .background(if (selected) palette.accentSoft else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(tab.icon, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+                        }
+                        Text(tab.label, style = ChessMeTypography.bodySmall, color = foreground)
+                    }
                 }
             }
         }

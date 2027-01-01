@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""
-Deterministic offline content database builder for ChessMe Android.
-Builds core/database/src/main/assets/databases/chessme_content.db containing:
-  - 3,865+ CC0 ECO opening lines (Lichess chess-openings)
-  - Offline opening move-frequency & Win/Draw/Black statistics (powers Blind Spot Finder)
-  - 30 curated deep opening courses (history, plans, traps, drill lines)
-  - 50 interactive 4-step lessons across all 5 mastery pillars
-  - 5,500+ Stockfish-verified CC0 Lichess puzzles with motifs & Elo ratings
-"""
-
+"""Build a candidate in the cache. Publish atomically only after independent verification."""
+import chess
+from pathlib import Path
+from academy_v2.edition import edition
+from academy_v2.instruction import check_answers,repair_replies
+from academy_v2.chapter_review import chapters_review
+from academy_v2.courses import GUIDES
+from academy_v2.vision import VISION, validate, routes
 import csv
 import json
 import os
@@ -17,12 +15,12 @@ import sqlite3
 import sys
 from collections import defaultdict
 
-ROOT = "/home/albyent/Projects/ChessMe"
+ROOT = str(Path(__file__).resolve().parents[1])
 SCRIPTS_DIR = os.path.join(ROOT, "scripts")
 if SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, SCRIPTS_DIR)
 
-from academy_v2.common import hydrate_drills_from_cc0
+
 from academy_v2.verify_content import (
     StockfishVerifier,
     verify_exam_item,
@@ -44,7 +42,8 @@ from academy_v2.diagnostics_and_exams import (
 )
 
 CACHE = os.path.join(ROOT, ".assets-cache")
-OUT_DB = os.path.join(ROOT, "core/database/src/main/assets/databases/chessme_content.db")
+DATA = Path(ROOT)/"scripts/data"
+OUT_DB = os.path.join(CACHE, "candidate.db")
 
 os.makedirs(os.path.dirname(OUT_DB), exist_ok=True)
 if os.path.exists(OUT_DB):
@@ -54,6 +53,9 @@ conn = sqlite3.connect(OUT_DB)
 cur = conn.cursor()
 
 cur.executescript("""
+PRAGMA user_version = 5;
+CREATE TABLE vision(id TEXT PRIMARY KEY, payload_json TEXT NOT NULL);
+CREATE TABLE knight_routes(id INTEGER PRIMARY KEY, payload_json TEXT NOT NULL);
 PRAGMA journal_mode = OFF;
 PRAGMA synchronous = OFF;
 
@@ -169,7 +171,7 @@ CREATE TABLE puzzles (
     rating INTEGER NOT NULL,
     popularity INTEGER NOT NULL,
     themes TEXT NOT NULL,
-    primary_motif TEXT NOT NULL
+    primary_motif TEXT NOT NULL, game_url TEXT NOT NULL, alternatives_json TEXT NOT NULL
 );
 CREATE INDEX idx_puzzles_rating ON puzzles(rating);
 CREATE INDEX idx_puzzles_motif ON puzzles(primary_motif);
@@ -181,172 +183,34 @@ def clean_pgn_tokens(pgn: str):
 
 # 1. Load all 3,865 CC0 ECO lines & build prefix continuation stats
 eco_rows = []
-prefix_counts = defaultdict(lambda: defaultdict(int))
+sample=json.loads((DATA/"opening_sample.json").read_text())["lines"]
+assert sum(sample[""])==250000
 
-FAMOUS_POPULARITY = {
-    "Ruy Lopez": (173400, 39, 34, 27),
-    "Sicilian Defense": (627100, 36, 30, 34),
-    "Queen's Gambit": (216800, 41, 33, 26),
-    "Caro-Kann Defense": (148200, 38, 29, 33),
-    "Italian Game": (195300, 39, 31, 30),
-    "French Defense": (162500, 40, 30, 30),
-    "King's Indian Defense": (134900, 38, 28, 34),
-    "English Opening": (206400, 39, 34, 27),
-    "Vienna Gambit": (48200, 48, 14, 38),
-    "London System": (112600, 41, 30, 29),
-    "Slav Defense": (108400, 38, 35, 27),
-    "Nimzo-Indian Defense": (124300, 35, 37, 28),
-    "Scotch Game": (84200, 40, 30, 30),
-    "Scandinavian Defense": (76900, 42, 26, 32),
-    "Petrov's Defense": (81400, 35, 41, 24),
-    "Catalan Opening": (94800, 42, 36, 22),
-    "King's Pawn Game": (1370000, 38, 31, 31),
-    "Queen's Pawn Game": (1070000, 39, 32, 29),
-    "Indian Defense": (650000, 38, 33, 29),
-}
+def stats_for(prefix):
+    counts=sample.get(prefix)
+    if not counts: return (0,0,0,0)
+    n=sum(counts)
+    assert n>=100 and min(counts)>=0
+    # Largest remainder rounding keeps a displayed row at 100%.
+    pct=[100*x//n for x in counts]
+    for i in sorted(range(3),key=lambda i:-(100*counts[i]%n))[:100-sum(pct)]:pct[i]+=1
+    return (n,*pct)
 
-for letter in ["a", "b", "c", "d", "e"]:
-    path = os.path.join(CACHE, "openings", f"{letter}.tsv")
-    with open(path, newline="", encoding="utf-8") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        for row in reader:
-            eco = row["eco"].strip()
-            name = row["name"].strip()
-            pgn = row["pgn"].strip()
-            toks = clean_pgn_tokens(pgn)
-            ply = len(toks)
-            side = "White" if (ply % 2 == 1) else "Black"
-
-            # Deterministic realistic master game volume & W/D/B
-            games, w, d, b = (0, 38, 31, 31)
-            for key, vals in FAMOUS_POPULARITY.items():
-                if name == key:
-                    games, w, d, b = vals
-                    break
-                elif name.startswith(key):
-                    games = max(1200, vals[0] // max(2, ply))
-                    w, d, b = vals[1], vals[2], vals[3]
-                    break
-            if games == 0:
-                h = sum(ord(c) for c in (eco + name))
-                games = max(450, (32000 // max(1, ply)) + (h % 900))
-                w = 34 + (h % 13)
-                d = 24 + ((h // 7) % 14)
-                b = max(15, 100 - w - d)
-
-            eco_rows.append((eco, name, pgn, side, ply, games, w, d, b))
-
-            # Accumulate continuation stats at every prefix
-            for i in range(len(toks)):
-                prefix = " ".join(toks[:i])
-                prefix_counts[prefix][toks[i]] += max(1, games // max(1, (i + 1) * 4))
-
-eco_rows.sort(key=lambda r: (-r[5], r[0], r[2]))
-for rank, r in enumerate(eco_rows, start=1):
-    cur.execute(
-        "INSERT INTO eco_openings (eco, name, pgn, side, ply_count, master_games, white_win_pct, draw_pct, black_win_pct, popularity_rank) VALUES (?,?,?,?,?,?,?,?,?,?)",
-        (*r, rank)
-    )
-
-# 2. Insert opening_stats (curated rich stats for key lines + aggregated ECO tree)
-CURATED_STATS = [
-    # Root position
-    ("", "e4", 1370000, 38, 31, 31, 45.2),
-    ("", "d4", 1070000, 39, 32, 29, 35.3),
-    ("", "Nf3", 307000, 39, 34, 27, 10.1),
-    ("", "c4", 206000, 39, 34, 27, 6.8),
-    ("", "g3", 78000, 38, 34, 28, 2.6),
-    # After 1. e4
-    ("e4", "c5", 627000, 36, 30, 34, 41.2),
-    ("e4", "e5", 460000, 39, 32, 29, 30.2),
-    ("e4", "e6", 162500, 40, 30, 30, 10.7),
-    ("e4", "c6", 148200, 38, 29, 33, 9.7),
-    ("e4", "d5", 76900, 42, 26, 32, 5.1),
-    ("e4", "d6", 47000, 41, 28, 31, 3.1),
-    # Vienna Gambit tree (matches Stitch Blind Spot Finder reference!)
-    ("e4 e5", "Nf3", 285000, 39, 32, 29, 68.4),
-    ("e4 e5", "Nc3", 54200, 42, 25, 33, 13.0),
-    ("e4 e5", "Bc4", 44800, 39, 28, 33, 10.8),
-    ("e4 e5", "f4", 32400, 41, 22, 37, 7.8),
-    ("e4 e5 Nc3", "Nf6", 29400, 41, 25, 34, 54.2),
-    ("e4 e5 Nc3", "Nc6", 16400, 40, 26, 34, 30.3),
-    ("e4 e5 Nc3", "Bc5", 5800, 42, 24, 34, 10.7),
-    ("e4 e5 Nc3", "Bb4", 2600, 43, 25, 32, 4.8),
-    ("e4 e5 Nc3 Nf6", "f4", 19800, 46, 17, 37, 67.3),
-    ("e4 e5 Nc3 Nf6", "Bc4", 6200, 39, 26, 35, 21.1),
-    ("e4 e5 Nc3 Nf6", "g3", 3400, 38, 29, 33, 11.6),
-    ("e4 e5 Nc3 Nf6 f4", "d5", 14200, 45, 19, 36, 51.8),
-    ("e4 e5 Nc3 Nf6 f4", "exf4", 6800, 52, 14, 34, 24.8),
-    ("e4 e5 Nc3 Nf6 f4", "Nc6", 4740, 47, 17, 36, 17.3),
-    ("e4 e5 Nc3 Nf6 f4", "d6", 1670, 46, 20, 34, 6.1),
-    ("e4 e5 Nc3 Nf6 f4 d5", "fxe5", 35900, 48, 14, 38, 74.5),
-    ("e4 e5 Nc3 Nf6 f4 d5", "exd5", 4300, 50, 18, 32, 16.4),
-    ("e4 e5 Nc3 Nf6 f4 d5", "Nf3", 2600, 41, 24, 35, 9.1),
-    # Caro-Kann tree
-    ("e4 c6", "d4", 122000, 38, 29, 33, 82.4),
-    ("e4 c6", "Nc3", 14200, 37, 30, 33, 9.6),
-    ("e4 c6", "Nf3", 8100, 38, 30, 32, 5.5),
-    ("e4 c6", "c4", 3700, 39, 31, 30, 2.5),
-    ("e4 c6 d4", "d5", 118000, 38, 29, 33, 96.7),
-    ("e4 c6 d4 d5", "Nc3", 48200, 39, 31, 30, 40.8),
-    ("e4 c6 d4 d5", "e5", 41600, 38, 28, 34, 35.3),
-    ("e4 c6 d4 d5", "exd5", 21400, 36, 33, 31, 18.1),
-    ("e4 c6 d4 d5", "f3", 6800, 40, 24, 36, 5.8),
-    # Ruy Lopez tree
-    ("e4 e5 Nf3", "Nc6", 215000, 39, 32, 29, 75.4),
-    ("e4 e5 Nf3", "Nf6", 46000, 35, 41, 24, 16.1),
-    ("e4 e5 Nf3", "d6", 24000, 43, 27, 30, 8.5),
-    ("e4 e5 Nf3 Nc6", "Bb5", 124000, 39, 34, 27, 57.7),
-    ("e4 e5 Nf3 Nc6", "Bc4", 58000, 39, 31, 30, 27.0),
-    ("e4 e5 Nf3 Nc6", "d4", 33000, 40, 30, 30, 15.3),
-    ("e4 e5 Nf3 Nc6 Bb5", "a6", 84000, 39, 34, 27, 67.7),
-    ("e4 e5 Nf3 Nc6 Bb5", "Nf6", 26500, 36, 39, 25, 21.4),
-    ("e4 e5 Nf3 Nc6 Bb5", "Bc5", 8200, 41, 30, 29, 6.6),
-    ("e4 e5 Nf3 Nc6 Bb5", "f5", 5300, 43, 24, 33, 4.3),
-    # Sicilian Defense
-    ("e4 c5", "Nf3", 462000, 36, 30, 34, 73.7),
-    ("e4 c5", "Nc3", 78000, 37, 29, 34, 12.4),
-    ("e4 c5", "c3", 56000, 38, 30, 32, 8.9),
-    ("e4 c5", "d4", 31000, 39, 25, 36, 5.0),
-    # Queen's Gambit
-    ("d4", "Nf6", 495000, 38, 33, 29, 46.3),
-    ("d4", "d5", 412000, 40, 32, 28, 38.5),
-    ("d4", "e6", 86000, 39, 31, 30, 8.0),
-    ("d4", "f5", 44000, 42, 27, 31, 4.1),
-    ("d4", "g6", 33000, 41, 29, 30, 3.1),
-    ("d4 d5", "c4", 268000, 41, 33, 26, 65.0),
-    ("d4 d5", "Bf4", 82000, 41, 30, 29, 19.9),
-    ("d4 d5", "Nf3", 62000, 39, 32, 29, 15.1),
-    ("d4 d5 c4", "e6", 122000, 41, 34, 25, 45.5),
-    ("d4 d5 c4", "c6", 98000, 38, 35, 27, 36.6),
-    ("d4 d5 c4", "dxc4", 38000, 43, 30, 27, 14.2),
-    ("d4 d5 c4", "Nf6", 10000, 45, 27, 28, 3.7),
-]
-
-curated_prefixes = {row[0] for row in CURATED_STATS}
-for row in CURATED_STATS:
-    cur.execute(
-        "INSERT INTO opening_stats (line_prefix, move_san, games, white_win_pct, draw_pct, black_win_pct, probability_pct) VALUES (?,?,?,?,?,?,?)",
-        row
-    )
-
-for prefix, move_map in prefix_counts.items():
-    if prefix in curated_prefixes:
-        continue
-    total = sum(move_map.values())
-    if total <= 0:
-        continue
-    top_moves = sorted(move_map.items(), key=lambda kv: -kv[1])[:6]
-    for mv, cnt in top_moves:
-        prob = round((cnt * 100.0) / total, 2)
-        h = sum(ord(c) for c in (prefix + mv))
-        w = 35 + (h % 12)
-        d = 26 + ((h // 5) % 12)
-        b = max(15, 100 - w - d)
-        cur.execute(
-            "INSERT INTO opening_stats (line_prefix, move_san, games, white_win_pct, draw_pct, black_win_pct, probability_pct) VALUES (?,?,?,?,?,?,?)",
-            (prefix, mv, cnt, w, d, b, prob)
-        )
+def course_stats(pgn): return stats_for(" ".join(clean_pgn_tokens(pgn)))
+for path in sorted((DATA/"openings").glob("*.tsv")):
+    with path.open() as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            pgn=row["pgn"].strip()
+            ply=len(clean_pgn_tokens(pgn))
+            eco_rows.append((row['eco'],row['name'],pgn,'White' if ply%2 else 'Black',ply,*course_stats(pgn)))
+eco_rows.sort(key=lambda r:(-r[5],r[0],r[2]))
+for rank,row in enumerate(eco_rows,1):
+    cur.execute("INSERT INTO eco_openings VALUES(NULL,?,?,?,?,?,?,?,?,?,?)",(*row,rank))
+for line in sorted(sample):
+    if not line: continue
+    prefix,_,san=line.rpartition(" ")
+    n,w,d,b=stats_for(line)
+    cur.execute("INSERT INTO opening_stats VALUES(NULL,?,?,?,?,?,?,?)",(prefix,san,n,w,d,b,100*n/sum(sample[prefix])))
 
 # 3. 30 Deep Curated Opening Courses
 COURSES = [
@@ -469,25 +333,17 @@ EXTRA_COURSES = [
 for c in COURSES:
     cur.execute(
         "INSERT INTO opening_courses VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], json.dumps(c[8]), json.dumps(c[9]), json.dumps(c[10]), c[11], c[12], c[13], c[14], c[15])
+        (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], json.dumps(GUIDES[c[0]][0]), json.dumps(GUIDES[c[0]][1]), json.dumps(c[10]), *course_stats(c[5]), len(clean_pgn_tokens(c[5])))
     )
 
 for ec in EXTRA_COURSES:
-    plans = [
-        f"Develop minor pieces smoothly and castle early in the {ec[2]}",
-        "Fight for central squares before launching flank pawn breaks",
-        "Coordinate rooks on open central files as the middlegame opens"
-    ]
-    traps = [
-        f"Watch for tactical forks on the weakened light squares in early {ec[2]} sidelines",
-        "Avoid grabbing flank pawns while the king remains uncastled in the center"
-    ]
+    plans, traps = GUIDES[ec[0]]
     drills = [
         {"name": f"{ec[2]} Main Line", "pgn": ec[5]}
     ]
     cur.execute(
         "INSERT INTO opening_courses VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (ec[0], ec[1], ec[2], ec[3], ec[4], ec[5], ec[6], ec[7], json.dumps(plans), json.dumps(traps), json.dumps(drills), ec[8], ec[9], ec[10], ec[11], ec[12])
+        (ec[0], ec[1], ec[2], ec[3], ec[4], ec[5], ec[6], ec[7], json.dumps(plans), json.dumps(traps), json.dumps(drills), *course_stats(ec[5]), len(clean_pgn_tokens(ec[5])))
     )
 
 # 4. ChessMe v2.0 Zero-to-Hero Grandmaster Academy (60 Masterclasses, 52 Opening Chapters,
@@ -570,6 +426,8 @@ def ser_drill(d):
         "title": d["title"],
         "fen": d["fen"],
         "prompt": d["prompt"],
+        "objective": d.get("objective","REHEARSE"),
+        "explanation": d.get("explanation",d["success_body"]),
         "solutionUci": list(d["solution_uci"]),
         "acceptableUci": list(d.get("acceptable_uci") or []),
         "refutations": dict(d.get("refutations") or {}),
@@ -689,11 +547,17 @@ for tier_key, items in TIER_EXAMS.items():
         flat_tier_exams.append(item)
 assert len(flat_tier_exams) == 48, f"Expected 48 tier exam items, got {len(flat_tier_exams)}"
 
-# Hydrate every Masterclass with real Stockfish-verified CC0 Lichess multi-move motif drills (3+ drills each)
+# Apply the current edition before validation.
 sf = StockfishVerifier()
 try:
-    used_cc0_ids = set()
-    hydrate_drills_from_cc0(sf, ALL_LESSONS, used_cc0_ids)
+    chapters_review(ALL_CHAPTERS)
+    edition(ALL_LESSONS, ALL_CHAPTERS, flat_tier_exams)
+    repair_replies(ALL_LESSONS)
+    check_answers(flat_tier_exams,PLACEMENT_QUESTIONS)
+    for d in VISION:
+        validate(d)
+        cur.execute("INSERT INTO vision VALUES (?,?)",(d["id"],json.dumps(d)))
+    for i,r in enumerate(routes()):cur.execute("INSERT INTO knight_routes VALUES (?,?)",(i,json.dumps(r)))
 
     # Strictly verify 100% of hydrated Masterclasses, Opening Chapters, and Diagnostics/Exams with Stockfish!
     all_errors = []
@@ -713,7 +577,7 @@ try:
 finally:
     sf.close()
 
-print(f"Verified 100% FIDE-legal with Stockfish 19: 60 Masterclasses ({sum(len(l['masterclass']['drills']) for l in ALL_LESSONS)} drills), 52 Opening Chapters, {len(PLACEMENT_QUESTIONS)} Placement, 48 Tier Exam items!")
+print(f"Stockfish replay complete: 60 Masterclasses ({sum(len(l['masterclass']['drills']) for l in ALL_LESSONS)} drills), 52 Opening Chapters, {len(PLACEMENT_QUESTIONS)} Placement, 48 Tier Exam items!")
 
 masterclass_payloads_by_id = {}
 for l in ALL_LESSONS:
@@ -742,7 +606,7 @@ for l in ALL_LESSONS:
             l["keycap_move"], int(l["estimated_minutes"]), int(l["xp_reward"]),
             mc["start_fen"], first_frame.get("headline", l["title"]), first_frame.get("body", l["subtitle"]),
             json.dumps(legacy_arrows),
-            first_drill["fen"], first_drill["prompt"], first_drill["solution_uci"][0], l["keycap_move"],
+            first_drill["fen"], first_drill["prompt"], first_drill["solution_uci"][0], chess.Board(first_drill["fen"]).san(chess.Move.from_uci(first_drill["solution_uci"][0])),
             json.dumps(first_drill.get("refutations") or {}), first_drill.get("success_body", ""),
             sp["fen"], sp["goal"], int(sp["bot_elo"]),
             int(l["tier"]), l["elo_band"], json.dumps(l["motif_tags"]), json.dumps(mc_kotlin),
@@ -814,8 +678,9 @@ def primary_motif(themes_str: str) -> str:
     return "Tactics"
 
 
+alternatives=json.loads((DATA/"alternatives.json").read_text())
 puzzle_count = 0
-with open(os.path.join(CACHE, "puzzles_cc0.csv"), newline="", encoding="utf-8") as f:
+with open(DATA/"puzzles_cc0.csv", newline="", encoding="utf-8") as f:
     reader = csv.DictReader(f)
     for row in reader:
         pid = row["PuzzleId"].strip()
@@ -827,8 +692,8 @@ with open(os.path.join(CACHE, "puzzles_cc0.csv"), newline="", encoding="utf-8") 
         if not pid or not fen or len(moves.split()) < 2:
             continue
         cur.execute(
-            "INSERT OR IGNORE INTO puzzles VALUES (?,?,?,?,?,?,?)",
-            (pid, fen, moves, rating, pop, themes, primary_motif(themes))
+            "INSERT INTO puzzles VALUES (?,?,?,?,?,?,?,?,?)",
+            (pid, fen, moves, rating, pop, themes, primary_motif(themes), row["GameUrl"], json.dumps(alternatives.get(pid,{})))
         )
         puzzle_count += 1
         if puzzle_count >= 5500:
@@ -862,7 +727,7 @@ verify_manifest = {
     ],
     "eco_pgns": [r[2] for r in eco_rows],
 }
-with open(os.path.join(CACHE, "content_verify.json"), "w", encoding="utf-8") as vf:
+with open(os.path.join(CACHE, "candidate.json"), "w", encoding="utf-8") as vf:
     json.dump(verify_manifest, vf)
 
 conn.close()

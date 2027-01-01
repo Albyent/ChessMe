@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Out-of-process Stockfish 19 UCI engine controller.
- * Android 10-15 W^X compliant when pointed at `${context.applicationInfo.nativeLibraryDir}/libstockfish.so`.
+ * Launches the package manager's extracted executable from `ApplicationInfo.nativeLibraryDir`.
  * Falls back cleanly to [FallbackAlphaBetaEngine] if the binary is unavailable or crashes on an unsupported ABI.
  */
 class StockfishProcessEngine(

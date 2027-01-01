@@ -171,8 +171,8 @@ class Position internal constructor(
                 GameStatus.STALEMATE
             }
         }
-        if (halfMoveClock >= 100) return GameStatus.DRAW_FIFTY_MOVE
-        if (repetitionCount >= 3) return GameStatus.DRAW_THREEFOLD
+        if (halfMoveClock >= 150) return GameStatus.DRAW_SEVENTY_FIVE
+        if (repetitionCount >= 5) return GameStatus.DRAW_FIVEFOLD
         if (isInsufficientMaterial()) return GameStatus.DRAW_INSUFFICIENT_MATERIAL
         return GameStatus.IN_PROGRESS
     }
@@ -182,7 +182,25 @@ class Position internal constructor(
      */
     fun positionKey(): String {
         val parts = toFen().split(' ')
-        return "${parts[0]} ${parts[1]} ${parts[2]} ${parts[3]}"
+        val ep = if (hasLegalEnPassant()) parts[3] else "-"
+        return "${parts[0]} ${parts[1]} ${parts[2]} $ep"
+    }
+
+    private fun hasLegalEnPassant() = enPassantSquare >= 0 && legalMoves().any { it.flag == MoveFlag.EN_PASSANT }
+
+    // FIDE 9.2.3. An unavailable capture does not distinguish repeated positions.
+    internal val repetitionKey: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (enPassantSquare < 0 || hasLegalEnPassant()) zobristHash
+        else Zobrist.compute(board, sideToMove, castlingRights, -1)
+    }
+
+    fun hasMatingMaterial(side: Color): Boolean {
+        val own = pieces(side).map { it.second.type }.filter { it != PieceType.KING }
+        if (own.isEmpty() || isInsufficientMaterial()) return false
+        if (own == listOf(PieceType.KNIGHT)) {
+            return pieces(side.opposite).any { it.second.type !in setOf(PieceType.QUEEN, PieceType.KING) }
+        }
+        return true
     }
 
     fun toFen(): String = FenCodec.toFen(this)

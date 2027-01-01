@@ -6,6 +6,18 @@ import org.junit.Test
 
 class EdgeCaseParserTest {
     @Test
+    fun reviewNumbersMatchBlackToMoveSetups() {
+        val game = PgnCodec.parse("""
+            [SetUp "1"]
+            [FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 24"]
+
+            24... c5 25. Nf3 d6 *
+        """.trimIndent()).getOrThrow()
+        assertEquals(listOf("24... ", "25. ", "25... "), game.moves.indices.map { game.movePrefix(it) })
+        assertEquals(listOf("24... ", "25. ", ""), game.moves.indices.map { game.movePrefix(it, compact = true) })
+    }
+
+    @Test
     fun pgnSemicolonCommentDoesNotDiscardFollowingMoves() {
         val pgn = """
             [Event "Offline Test"]

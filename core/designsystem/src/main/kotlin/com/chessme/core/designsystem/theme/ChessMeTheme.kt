@@ -220,10 +220,10 @@ fun buildChessMePalette(prefs: AppPreferences): ChessMePalette {
         AppThemeId.PAPER_SAGE -> ChessMePalette(
             themeId = AppThemeId.PAPER_SAGE,
             isDark = false,
-            pageBackground = Color(0xFFF2ECE1),
-            cardSurface = Color(0xFFF7F3EA),
+            pageBackground = Color(0xFFF5F1E8),
+            cardSurface = Color(0xFFFCF9F3),
             raisedSurface = Color(0xFFE7DFD1),
-            hairline = Color(0xFF1B1A17).copy(alpha = 0.12f),
+            hairline = Color(0xFF1B1A17).copy(alpha = 0.10f),
             primaryText = Color(0xFF1B1A17),
             secondaryText = Color(0xFF3D3830),
             mutedText = Color(0xFF524B40),
@@ -423,10 +423,16 @@ object ChessMeTypography {
 
 object ChessMeRadii {
     val keycap = RoundedCornerShape(4.dp)
-    val tag = RoundedCornerShape(6.dp)
+    val tag = RoundedCornerShape(8.dp)
     val control = RoundedCornerShape(8.dp)
-    val cta = RoundedCornerShape(10.dp)
-    val card = RoundedCornerShape(14.dp)
+    val cta = RoundedCornerShape(8.dp)
+    val card = RoundedCornerShape(12.dp)
+}
+
+object ChessMeSpacing {
+    val page = 16.dp
+    val section = 24.dp
+    val gap = 8.dp
 }
 
 @Composable

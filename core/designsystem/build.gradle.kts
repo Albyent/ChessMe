@@ -5,7 +5,8 @@ plugins {
 
 android {
     namespace = "com.chessme.core.designsystem"
-    compileSdk = 35
+    compileSdk = libs.versions.androidSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidSdkMinor.get().toInt()
     defaultConfig {
         minSdk = 26
     }

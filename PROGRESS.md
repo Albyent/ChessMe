@@ -1,4 +1,5 @@
-# ChessMe Build Progress
+# Historical build notes
+This checklist describes the earlier build. See [the 3.0 verification record](VERIFICATION.md) for the current test edition.
 
 - [x] Architecture & Unslop Design System (`DESIGN.md` + 10 Stitch screens, including exact CBurnett & Pop Sticker Piece Studio)
 - [x] Native Kotlin multi-module Android workspace (`:app`, `:core:{chess,engine,coach,database,designsystem}`, `:feature:{learn,openings,play,analyze,you}`)

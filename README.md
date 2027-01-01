@@ -1,51 +1,49 @@
-# ChessMe
+# ChessMe 3.0
 
-**ChessMe** is a 100% offline native Android chess mastery app built with Kotlin, Jetpack Compose (Material 3), and an embedded Stockfish 19 engine. It declares **zero `INTERNET` permission** — every lesson, opening line, puzzle, bot match, and game review runs completely on-device.
+ChessMe is a native Android chess tutor. Lessons, puzzles, games, analysis and the journal work offline. The app has no Internet permission and requires no account. Opening a link to a source game hands a public Lichess URL to the device’s browser.
 
-## Download
+This is a private test build for Android 8 and later. Its package, `com.chessme.app.debug`, can coexist with `com.chessme.app`. It upgrades an older debug build signed with the same key. Production and test builds have separate storage. In **You**, use **Export JSON backup** on the original installation and **Restore JSON backup** on the test installation. Keep an export before restoring a different journal.
 
-Grab the signed Android APK from the [Latest Release](https://github.com/Albyent/ChessMe/releases/latest) (`Android 8.0+ / API 26+`, `arm64-v8a` & `armeabi-v7a`).
+## Learning and practice
 
-## Features
+- **Learn** offers every topic without unlocking requirements. Start with placement, resume a lesson or choose any of the six levels. Placement recommends a starting point and leaves local playing and puzzle ratings alone.
+- **Daily practice** mixes due concepts, weaknesses, eligible mistakes from reviewed games, tactics and a position from the next lesson. The queue and current move are stored locally. A hint or retry changes how that exercise is counted.
+- **Academy** lessons combine demonstrations, predictions, explanations, drills, practice against an opponent and scheduled recall. The interface combines prediction and explanation into one of five stages.
+- **Vision gym** covers coordinates and square colors, attacks and defenders, knight routes and mental calculation. In the bishop exercise, find the obstruction before trying the pin on a different board.
+- **Openings** combines model games, alternatives, branch drills, sparring and a personal repertoire. Sampled results describe the games in the sample. They do not predict your chances of winning.
+- **Play**, **Analyze** and **You** include offline opponents, pass-and-play, game review, PGN tools, board editing, appearance, audio and backup.
 
-- **Zero-to-Hero Grandmaster Academy (`0 → 2200+ Elo`)**: 60 deep 5-stage interactive GM Masterclasses across 6 Elo Tiers (Model Game + *"What if?"* refutations + colored strategic square highlights → Common Mistake Contrast + Socratic *"Why?"* → 180 escalating multi-move drills with live Stockfish refutations → Objective-Verified Sparring → GM Mental Trigger Checklist), plus 5,500 offline CC0 Lichess puzzles.
-- **GM Opening Masterclasses & Repertoire Trainer**: 11 multi-chapter GM Opening Masterclasses (52 deep interactive chapters, led by the 6-chapter Complete London System), 3,865 bundled ECO openings, 30 curated courses with Win/Draw/Loss bars, an offline Blind Spot Finder, and SM-2 spaced-repetition drills.
-- **Board Vision Gym & Anti-"One-and-Done" Retention**: 4-drill Vision Gym (Coordinate & Color Blitz, Threat Scanner, Knight Pathfinding, Mental Calculation), 8-position Placement Diagnostic, 6 Blind Mixed Tier Promotion Exams (48 hidden-motif items), Fresh-Position SM-2 Concept Recall, 3 Woodpecker Speed-Cycle sets, and a 1-tap 15-minute Daily GM Workout.
-- **Offline Bots, Blunder Guard & Pass-and-Play**: 16 calibrated Stockfish 19 bot personalities (300–3000 Elo) with Pure, Assisted, and Coach modes — including **Coach Mode Blunder Guard** (pauses before `>= 250 cp` blunders with a crimson Stockfish refutation arrow) — plus 180° Tabletop and Auto-Flip Pass-and-Play.
-- **Offline Game Review & Analysis**: Full Stockfish 19 post-game accuracy report, move classifications (`Brilliant` → `Blunder`), plain-English tactical explanations with offline TTS narration, Mistake Retry mode, **Game Review → GM Academy prescriptions**, live Analysis Board, PGN import/export, and a visual Board Editor.
-- **Appearance, Audio & Piece Studio**: 6 WCAG AAA/AA+ low-glare reading themes (*Paper & Sage*, *Warm Sepia*, *Obsidian*, *Forest*, *Pop Duotone* with 4 swatches, and *Midnight Glacier*), 8 board palettes, 5 distinct vector piece sets (*CBurnett*, *Pop Sticker*, *Kosal*, *Merida*, *Alpha*), and 4 offline acoustic board sound packs (*Classic Wood*, *Stone & Marble*, *Modern Crisp*, *Soft Felt*).
+## Build a test APK
 
-## Architecture
+Use JDK 21, Android SDK 37.2, Android Build Tools 36.0.0 and Python 3. On Linux or macOS, install Android NDK r28c, GNU Make and curl to build Stockfish from the pinned 19 source and network. The script builds for ARM64 and ARMv7 NEON with 16 KB load-segment alignment. An offline Kotlin engine handles unavailable native binaries.
 
-Multi-module Gradle project (`compileSdk 35`, `minSdk 26`, JDK 21):
-
-- `:app` — Application shell, navigation, and dependency wiring
-- `:core:chess` — Pure Kotlin chess rules, move generator, FEN/SAN/PGN codecs, Zobrist hashing
-- `:core:engine` — Stockfish 19 UCI process engine (`arm64-v8a`, `armeabi-v7a`) + fallback engine & bot catalog
-- `:core:coach` — Game review analyzer, tactical motif detector, win-probability model, plain-English explanations
-- `:core:database` — Pre-populated offline SQLite content database, user journal, DataStore preferences, SM-2 scheduler
-- `:core:designsystem` — Eye-comfort theme tokens, bundled variable fonts, 60 vector piece drawables, 24 acoustic WAV board sounds (`SoundPool`), interactive board & shared UI components
-- `:feature:{learn,openings,play,analyze,you}` — Feature screens
-
-## Building from Source
-
-```bash
-# 1. Fetch official Stockfish 19 Android binaries into core/engine/src/main/jniLibs/
+```sh
+sdkmanager "platforms;android-37.2" "build-tools;36.0.0" "ndk;28.2.13676358"
 ./scripts/fetch_stockfish.sh
-
-# 2. Run unit tests and Android Lint
-./gradlew :core:chess:test :core:coach:test testDebugUnitTest lintDebug
-
-# 3. Build debug APK
-./gradlew assembleDebug
-
-# 4. Build signed release APK (copy keystore.properties.example -> keystore.properties first)
-./gradlew assembleRelease
+./gradlew :app:assembleDebug
+python3 qa/check_stockfish_elf.py --apk app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Third-Party Assets & Credits
+Gradle checks the content receipt and both ARM executables before packaging. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. No signing credentials are needed for a debug build. The package manager extracts the executable for the app's UCI child process.
 
-- **Stockfish 19** — Embedded UCI chess engine (GPL-3.0)
-- **Lichess Open Puzzles & ECO Openings** — Bundled offline training datasets (CC0)
-- **CBurnett, Kosal, Merida, Alpha** — Open-source vector chess piece sets, alongside bespoke **Pop Sticker** vector shapes
-- **Newsreader, Instrument Sans, JetBrains Mono** — Bundled variable fonts (OFL)
+## Run the checks
+
+On Linux x86-64, fetch the host engine once. For the full audit use Python 3.14. The verifier uses the Gradle wrapper offline, so allow a first Gradle build and test run to populate the dependency cache.
+
+```sh
+./scripts/fetch_verifier.sh
+python3.14 -m venv .assets-cache/audit-env
+. .assets-cache/audit-env/bin/activate
+python -m pip install -r scripts/requirements-verification.txt
+./gradlew test lintDebug :app:assembleDebugAndroidTest
+python scripts/verify_academy.py --packaged
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Run connected tests on a dedicated test device. The final command requires an attached emulator or Android device. Run `python scripts/verify_academy.py --publish` after content edits. It builds a candidate, checks the chess and Kotlin deserialization, then replaces the packaged database, fixtures and receipt. Stockfish results are cached by engine digest and position. A first full run without that cache can take considerably longer.
+
+See [verification and coverage](VERIFICATION.md) for the sample, checks, limits and regression cases. [The content receipt](scripts/data/verified.json) records input digests, coverage and the review decisions.
+
+## Sources
+
+The Android project uses Kotlin, Jetpack Compose and SQLite. The chess engine is [Stockfish 19](https://github.com/official-stockfish/Stockfish/tree/sf_19) under GPLv3. Puzzles and sampled games come from the [Lichess open database](https://database.lichess.org/). The [opening names and lines](https://github.com/lichess-org/chess-openings) are also available under CC0. Exact endgame results use [Lichess tablebases](https://github.com/lichess-org/lila-tablebase). The existing piece sets, offline sounds, Newsreader, Instrument Sans and JetBrains Mono remain bundled.

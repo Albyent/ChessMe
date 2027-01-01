@@ -18,8 +18,8 @@ import subprocess
 import sys
 from typing import Dict, List, Optional, Tuple
 
-ROOT = "/home/albyent/Projects/ChessMe"
-STOCKFISH_BIN = os.path.join(ROOT, ".assets-cache/stockfish/stockfish-linux-x64")
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+STOCKFISH_BIN = os.environ.get("STOCKFISH", os.path.join(ROOT, ".assets-cache/stockfish/stockfish-linux-x64"))
 
 SQ_RE = re.compile(r"^[a-h][1-8]$")
 VALID_ARROW_KINDS = {"BEST_MOVE", "FORK_TARGET", "THREAT", "CANDIDATE", "MISTAKE"}
@@ -330,45 +330,8 @@ def verify_exam_item(sf: StockfishVerifier, item: dict, errors: List[str]):
     sf.verify_sequence(f"Exam {iid}", item["fen"], sol, errors)
 
 
+# Compatibility entry point. Always audit the actual packaged content.
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        print("Usage: python3 scripts/academy_v2/verify_content.py <module_name> [--deep]")
-        sys.exit(1)
-    sys.path.insert(0, os.path.join(ROOT, "scripts"))
-    mod_name = sys.argv[1]
-    deep = "--deep" in sys.argv
-    mod = importlib.import_module(f"academy_v2.{mod_name}")
-    sf = StockfishVerifier()
-    errs: List[str] = []
-    try:
-        if hasattr(mod, "LESSONS"):
-            from academy_v2.common import hydrate_drills_from_cc0
-            used_ids = set()
-            hydrate_drills_from_cc0(sf, mod.LESSONS, used_ids)
-            for l in mod.LESSONS:
-                verify_masterclass(sf, l, errs, deep=deep)
-            print(f"Checked {len(mod.LESSONS)} masterclasses in {mod_name}")
-        if hasattr(mod, "OPENING_CHAPTERS"):
-            for ch in mod.OPENING_CHAPTERS:
-                verify_opening_chapter(sf, ch, errs)
-            print(f"Checked {len(mod.OPENING_CHAPTERS)} opening chapters in {mod_name}")
-        if hasattr(mod, "PLACEMENT_QUESTIONS"):
-            for q in mod.PLACEMENT_QUESTIONS:
-                verify_exam_item(sf, q, errs)
-            print(f"Checked {len(mod.PLACEMENT_QUESTIONS)} placement questions in {mod_name}")
-        if hasattr(mod, "TIER_EXAMS"):
-            total_ex = 0
-            for tier_key, items in mod.TIER_EXAMS.items():
-                for it in items:
-                    verify_exam_item(sf, it, errs)
-                    total_ex += 1
-            print(f"Checked {total_ex} blind tier exam items in {mod_name}")
-    finally:
-        sf.close()
-
-    if errs:
-        print(f"\nFAILED with {len(errs)} error(s):")
-        for e in errs:
-            print("  -", e)
-        sys.exit(1)
-    print("ALL VERIFIED 100% FIDE-LEGAL!")
+    import subprocess, sys
+    from pathlib import Path
+    raise SystemExit(subprocess.call([sys.executable, str(Path(__file__).resolve().parents[1]/"verify_academy.py"), "--packaged"]))

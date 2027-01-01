@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +70,11 @@ import com.chessme.core.coach.ArrowKind
 import com.chessme.core.coach.BoardArrow
 import com.chessme.core.coach.CoachExplanationGenerator
 import com.chessme.core.coach.MoveClassification
+import com.chessme.core.database.StudyPlanner
+import com.chessme.core.database.StudySession
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.layout.heightIn
 import com.chessme.core.database.AppPreferences
 import com.chessme.core.database.ContentDatabaseRepository
 import com.chessme.core.database.CoordinatesMode
@@ -73,7 +85,10 @@ import com.chessme.core.database.PuzzleContent
 import com.chessme.core.database.UserJournalRepository
 import com.chessme.core.designsystem.board.ChessBoard
 import com.chessme.core.designsystem.components.AlgebraicMoveKeycap
+import com.chessme.core.designsystem.components.ChessMeScreenHeader
+import com.chessme.core.designsystem.components.ChessMeTextButton
 import com.chessme.core.designsystem.components.ChessMeIconButton
+import com.chessme.core.designsystem.components.chessSessionWidth
 import com.chessme.core.designsystem.components.ChessMePrimaryButton
 import com.chessme.core.designsystem.components.ChessMeSecondaryButton
 import com.chessme.core.designsystem.components.HairlineCard
@@ -83,6 +98,7 @@ import com.chessme.core.designsystem.media.BoardFeedbackController
 import com.chessme.core.designsystem.media.BoardSoundEvent
 import com.chessme.core.designsystem.media.OfflineCoachTts
 import com.chessme.core.designsystem.theme.ChessMeRadii
+import com.chessme.core.designsystem.theme.ChessMeSpacing
 import com.chessme.core.designsystem.theme.ChessMeTypography
 import com.chessme.core.designsystem.theme.LocalChessMePalette
 import com.chessme.core.engine.BotCatalog
@@ -94,8 +110,8 @@ import kotlinx.coroutines.launch
 private data class TierMeta(val tier: Int, val key: String, val label: String, val eloBand: String, val icon: ImageVector)
 
 private val SIX_TIERS = listOf(
-    TierMeta(0, "tier_0", "Tier 0 · Absolute Zero", "0–600", Icons.Outlined.CheckCircle),
-    TierMeta(1, "tier_1", "Tier 1 · Blunder-Proofing", "600–1000", Icons.Outlined.Bolt),
+    TierMeta(0, "tier_0", "Tier 0 · First moves", "0–600", Icons.Outlined.CheckCircle),
+    TierMeta(1, "tier_1", "Tier 1 · Avoiding blunders", "600–1000", Icons.Outlined.Bolt),
     TierMeta(2, "tier_2", "Tier 2 · Tactics & Calculation", "1000–1400", Icons.Outlined.Lightbulb),
     TierMeta(3, "tier_3", "Tier 3 · Imbalances & Structures", "1400–1750", Icons.Outlined.Hub),
     TierMeta(4, "tier_4", "Tier 4 · Strategy & Game Craft", "1750–2050", Icons.AutoMirrored.Outlined.MenuBook),
@@ -127,333 +143,198 @@ fun LearnHomeScreen(
     val dueConcepts = remember(revision) { journalRepo.getDueConceptLessonIds().size }
     val tierExams = remember(revision) { journalRepo.getTierExamResults() }
 
-    val featuredLesson = remember(allLessons, progressMap, stats.recommendedTier) {
-        allLessons.firstOrNull { it.tier == stats.recommendedTier && progressMap[it.id]?.mastered != true }
-            ?: allLessons.firstOrNull { progressMap[it.id]?.mastered != true }
-            ?: allLessons.first()
-    }
+    val today = remember(revision) { journalRepo.loadSession("daily") }
+    val featuredLesson = StudyPlanner.nextLesson(allLessons, progressMap,
+        if (stats.diagnosticCompleted) stats.recommendedTier else 0) ?: allLessons.first()
     val featuredStep = (progressMap[featuredLesson.id]?.currentStep ?: 1).coerceIn(1, 5)
     val previewPos = remember(featuredLesson) {
         Position.fromFen(featuredLesson.conceptFen).getOrDefault(Position.INITIAL)
     }
     val previewArrows = remember(featuredLesson) { featuredLesson.conceptArrows.toBoardArrows() }
 
-    val roadmapPriorities = remember(stats.recommendedTier) {
-        when (stats.recommendedTier) {
-            0 -> "Focus (0–600): Piece movement & captures · Mate-in-1 sight · Safe moves"
-            1 -> "Focus (600–1000): Zero 1-move blunders (Threat Scanner + Coach Guard) · Tier 1 Mates · London Blueprint"
-            2 -> "Focus (1000–1400): CCT Calculation · Forks/Deflection/Zwischenzug · Opening Plans"
-            3 -> "Focus (1400–1750): Silman's 7 Imbalances · 8 Master Pawn Structures · Rook Activity"
-            4 -> "Focus (1750–2050): Prophylaxis · Opposite-Side Attacks · Exchange Sacs · Time Craft"
-            else -> "Focus (1800–2200+): Lucena/Philidor/Vancura · Triangulation · Fortresses & Calculation"
-        }
-    }
-
+    val pending = today?.current != null
     Column(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = Modifier.chessSessionWidth()
             .background(palette.pageBackground)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = ChessMeSpacing.page)
     ) {
-        // Quiet editorial top bar matching Stitch Learn Home
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "ChessMe",
-                style = ChessMeTypography.headlineLarge,
-                color = palette.primaryText
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "${stats.dailyStreakDays}d streak",
-                    style = ChessMeTypography.monoSmall,
-                    color = palette.secondaryText
-                )
-                ChessMeIconButton(
-                    icon = Icons.Outlined.Palette,
-                    contentDescription = "Appearance studio",
-                    onClick = onOpenThemeStudio
-                )
-            }
-        }
-
-        HairlineDivider()
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Elo-Band Focus Roadmap + 1-Tap Daily GM Workout
-        HairlineCard(
-            modifier = Modifier.padding(bottom = 12.dp),
-            accentBorder = palette.accent.copy(alpha = 0.45f)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "GM Roadmap · Tier ${stats.recommendedTier}",
-                        style = ChessMeTypography.titleMedium,
-                        color = palette.primaryText
-                    )
-                    Text(
-                        text = if (stats.diagnosticCompleted) "Retake diagnostic" else "Find my Tier →",
-                        style = ChessMeTypography.monoSmall,
-                        color = palette.accent,
-                        modifier = Modifier.clickable(onClick = onOpenPlacement)
-                    )
-                }
-                Text(
-                    text = roadmapPriorities,
-                    style = ChessMeTypography.bodySmall,
-                    color = palette.secondaryText
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChessMePrimaryButton(
-                        text = "Today's 15m Workout →",
-                        onClick = onOpenDailyWorkout,
-                        modifier = Modifier.weight(1.35f)
-                    )
-                    ChessMeSecondaryButton(
-                        text = "Vision Gym",
-                        onClick = onOpenVisionGym,
-                        modifier = Modifier.weight(0.95f).height(46.dp)
-                    )
-                }
-            }
-        }
-
-        // Focal "Continue Masterclass" card
-        HairlineCard(modifier = Modifier.padding(bottom = 12.dp)) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Tier ${featuredLesson.tier} · Lesson ${featuredLesson.orderIndex}",
-                                style = ChessMeTypography.bodySmall,
-                                color = palette.accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            AlgebraicMoveKeycap(notation = featuredLesson.keycapMove)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = featuredLesson.title,
-                            style = ChessMeTypography.headlineLarge,
-                            color = palette.primaryText,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "${featuredLesson.subtitle} · Stage $featuredStep of 5",
-                            style = ChessMeTypography.bodySmall,
-                            color = palette.secondaryText,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Box(modifier = Modifier.size(104.dp)) {
-                        ChessBoard(
-                            position = previewPos,
-                            interactive = false,
-                            pieceSet = preferences.pieceSet,
-                            hatchedDarkSquares = preferences.hatchedDarkSquares,
-                            coordinatesMode = CoordinatesMode.OFF,
-                            arrows = previewArrows
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                ChessMePrimaryButton(
-                    text = "Continue Masterclass",
-                    onClick = { onOpenLesson(featuredLesson.id) }
-                )
-            }
-        }
-
-        // Quiet hairline due-drills & fresh concept recall row
-        HairlineCard(
-            modifier = Modifier.padding(bottom = 18.dp),
-            onClick = { if (dueConcepts > 0) onOpenConceptRecall() else onOpenReviewDue() }
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
-                        contentDescription = null,
-                        tint = palette.secondaryText,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (dueConcepts > 0) "$dueConcepts concepts · $dueDrills total due" else "$dueDrills drills due",
-                        style = ChessMeTypography.titleMedium,
-                        color = palette.primaryText
-                    )
-                }
-                Text(
-                    text = "Recall →",
-                    style = ChessMeTypography.labelMedium,
-                    color = palette.accent
-                )
-            }
-        }
-
-        // Unified 6-Tier Zero-to-Hero Academy ledger
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Zero-to-Hero Academy",
-                style = ChessMeTypography.sectionTitle,
-                color = palette.primaryText
+                "ChessMe", style = ChessMeTypography.displayMobile, color = palette.primaryText,
+                modifier = Modifier.weight(1f).semantics { heading() }
             )
-            Text(
-                text = "60 Masterclasses · 0→2200+",
-                style = ChessMeTypography.monoSmall,
-                color = palette.mutedText
-            )
+            if (stats.dailyStreakDays > 0) {
+                Text(
+                    "${stats.dailyStreakDays}d streak",
+                    style = ChessMeTypography.monoSmall,
+                    color = palette.secondaryText,
+                    modifier = Modifier.padding(end = ChessMeSpacing.gap)
+                )
+            }
+            ChessMeIconButton(Icons.Outlined.Palette, "Appearance studio", onOpenThemeStudio)
         }
+        HairlineDivider()
+        Spacer(Modifier.height(16.dp))
 
-        HairlineCard(modifier = Modifier.padding(bottom = 14.dp)) {
-            SIX_TIERS.forEachIndexed { idx, tierMeta ->
-                val tierLessons = allLessons.filter { it.tier == tierMeta.tier }
-                val mastered = tierLessons.count { progressMap[it.id]?.mastered == true }
-                val pct = if (tierLessons.isEmpty()) 0 else (mastered * 100) / tierLessons.size
-                val examPassed = tierExams[tierMeta.tier]?.passed == true
+        Text(
+            "Today’s practice", style = ChessMeTypography.headlineLarge,
+            color = palette.primaryText, modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            when {
+                today?.current != null -> "Exercise ${today.index + 1} of ${today.cards.size} · ${today.current?.label}"
+                dueConcepts > 0 -> "$dueConcepts lesson reviews due"
+                else -> "A puzzle and a position from your next lesson"
+            },
+            style = ChessMeTypography.bodySmall, color = palette.secondaryText,
+            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
+        )
+        ChessMePrimaryButton(if (pending) "Resume practice" else "Start practice", onOpenDailyWorkout)
+        Spacer(Modifier.height(ChessMeSpacing.section))
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenPillar(tierMeta.key) }
-                        .padding(horizontal = 16.dp, vertical = 13.dp)
-                ) {
+        HairlineCard {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val showPreview = maxWidth >= 280.dp * LocalDensity.current.fontScale
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = tierMeta.icon,
-                                contentDescription = null,
-                                tint = if (pct > 0 || examPassed) palette.accent else palette.mutedText,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                "Lesson ${featuredLesson.orderIndex} · Tier ${featuredLesson.tier}",
+                                style = ChessMeTypography.bodySmall, color = palette.secondaryText
                             )
-                            Column {
-                                Text(
-                                    text = tierMeta.label,
-                                    style = ChessMeTypography.titleMedium,
-                                    color = palette.primaryText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (examPassed) "${tierMeta.eloBand} Elo · ${tierBadgeTitle(tierMeta.tier)} earned" else "${tierMeta.eloBand} Elo · ${tierLessons.size} Masterclasses",
-                                    style = ChessMeTypography.bodySmall,
-                                    color = if (examPassed) palette.accent else palette.mutedText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Text(
+                                featuredLesson.title, style = ChessMeTypography.headlineMedium,
+                                color = palette.primaryText
+                            )
+                            if (featuredStep > 1) {
+                                Text("Stage $featuredStep of 5", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
                             }
                         }
-                        Text(
-                            text = "$pct%",
-                            style = ChessMeTypography.monoSmall,
-                            color = if (pct > 0) palette.accent else palette.mutedText
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(palette.raisedSurface)
-                    ) {
-                        if (pct > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(pct / 100f)
-                                    .height(3.dp)
-                                    .background(palette.accent)
+                        if (showPreview) {
+                            ChessBoard(
+                                position = previewPos,
+                                modifier = Modifier.size(96.dp),
+                                interactive = false,
+                                pieceSet = preferences.pieceSet,
+                                hatchedDarkSquares = preferences.hatchedDarkSquares,
+                                coordinatesMode = CoordinatesMode.OFF,
+                                arrows = previewArrows
                             )
                         }
                     }
                 }
-                if (idx < SIX_TIERS.lastIndex) HairlineDivider()
+
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    AlgebraicMoveKeycap(notation = featuredLesson.keycapMove)
+                    Spacer(Modifier.width(ChessMeSpacing.gap))
+                    ChessMeTextButton(
+                        if (featuredStep == 1) "Open lesson" else "Continue lesson",
+                        { onOpenLesson(featuredLesson.id) }, Modifier.weight(1f)
+                    )
+                }
             }
         }
 
-        // Training Gyms ledger (Woodpecker + Daily Puzzles + Fresh Recall)
-        HairlineCard(modifier = Modifier.padding(bottom = 16.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenWoodpecker)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Woodpecker speed-cycles", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    Text("Repeat curated 24-puzzle sets faster each cycle", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)) {
+            if (maxWidth < 232.dp * LocalDensity.current.fontScale) {
+                Column(verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                    ChessMeSecondaryButton("Vision gym", onOpenVisionGym, Modifier.fillMaxWidth(), Icons.Outlined.Hub)
+                    ChessMeSecondaryButton("Puzzles", onOpenPuzzles, Modifier.fillMaxWidth(), Icons.Outlined.Extension)
                 }
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open Woodpecker", tint = palette.mutedText, modifier = Modifier.size(18.dp))
-            }
-            HairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenPuzzles)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Daily puzzles", style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                    Text("Rating ${stats.puzzleRating} · ${stats.puzzleStreak} streak · 5,500 offline", style = ChessMeTypography.monoSmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)) {
+                    ChessMeSecondaryButton("Vision gym", onOpenVisionGym, Modifier.weight(1f), Icons.Outlined.Hub)
+                    ChessMeSecondaryButton("Puzzles", onOpenPuzzles, Modifier.weight(1f), Icons.Outlined.Extension)
                 }
-                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = "Open puzzles", tint = palette.mutedText, modifier = Modifier.size(18.dp))
             }
         }
+        if (dueConcepts > 0 || dueDrills > 0) {
+            LearnLink(
+                title = if (dueConcepts > 0) "Recall lessons" else "Recall openings",
+                detail = if (dueConcepts > 0) "$dueConcepts due" else "$dueDrills drills due",
+                onClick = if (dueConcepts > 0) onOpenConceptRecall else onOpenReviewDue
+            )
+            HairlineDivider()
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "All lessons", style = ChessMeTypography.sectionTitle,
+                color = palette.primaryText, modifier = Modifier.weight(1f).semantics { heading() }
+            )
+            Text("${allLessons.size} lessons · 6 tiers", style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+        }
+        HairlineDivider()
+        SIX_TIERS.forEach { tierMeta ->
+            val tierLessons = allLessons.filter { it.tier == tierMeta.tier }
+            val mastered = tierLessons.count { progressMap[it.id]?.mastered == true }
+            val percent = if (tierLessons.isEmpty()) 0 else mastered * 100 / tierLessons.size
+            val examPassed = tierExams[tierMeta.tier]?.passed == true
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clickable(role = Role.Button) { onOpenPillar(tierMeta.key) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(tierMeta.icon, null, tint = palette.mutedText, modifier = Modifier.size(20.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tierMeta.label, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+                    Text(
+                        if (examPassed) "${tierMeta.eloBand} Elo · ${tierBadgeTitle(tierMeta.tier)} earned"
+                        else "${tierMeta.eloBand} Elo · ${tierLessons.size} lessons",
+                        style = ChessMeTypography.bodySmall, color = palette.secondaryText
+                    )
+                }
+                Text("$percent%", style = ChessMeTypography.monoSmall, color = if (percent > 0) palette.accent else palette.mutedText)
+            }
+            HairlineDivider()
+        }
+
+        Spacer(Modifier.height(ChessMeSpacing.section))
+        Text("Training tools", style = ChessMeTypography.sectionTitle, color = palette.primaryText, modifier = Modifier.semantics { heading() })
+        LearnLink("Timed puzzle sets", "Repeat a 24-puzzle set against the clock", onOpenWoodpecker)
+        HairlineDivider()
+        LearnLink(
+            if (stats.diagnosticCompleted) "Placement · Tier ${stats.recommendedTier}" else "Find my level",
+            "Placement test", onOpenPlacement
+        )
+        Spacer(Modifier.height(ChessMeSpacing.page))
+    }
+}
+
+@Composable
+private fun LearnLink(title: String, detail: String, onClick: () -> Unit) {
+    val palette = LocalChessMePalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = ChessMeTypography.titleMedium, color = palette.primaryText)
+            Text(detail, style = ChessMeTypography.bodySmall, color = palette.secondaryText)
+        }
+        Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = palette.mutedText, modifier = Modifier.size(16.dp))
     }
 }
 
@@ -500,7 +381,7 @@ fun PillarCatalogScreen(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = ChessMeTypography.headlineMedium, color = palette.primaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${lessons.size} deep 5-stage Masterclasses · all open", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${lessons.size} lessons · all open", style = ChessMeTypography.bodySmall, color = palette.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         HairlineDivider()
@@ -1041,137 +922,40 @@ fun PuzzleTrainerScreen(
 ) {
     val palette = LocalChessMePalette.current
     val motifs = remember { contentRepo.getAvailablePuzzleMotifs() }
-    var selectedMotif by remember { mutableStateOf("All") }
+    var selectedMotif by rememberSaveable { mutableStateOf("All") }
     val stats = remember(revision) { journalRepo.getUserStats(emptyList()) }
-    var solvedSessionIds by remember { mutableStateOf(emptySet<String>()) }
-
-    val initialTargetRating = remember(selectedMotif) { stats.puzzleRating }
-    val puzzles = remember(selectedMotif, initialTargetRating) {
-        val narrow = contentRepo.getPuzzles(
-            motif = selectedMotif,
-            minRating = (initialTargetRating - 280).coerceAtLeast(400),
-            maxRating = (initialTargetRating + 280).coerceAtMost(2600),
-            targetRating = initialTargetRating,
-            excludeIds = solvedSessionIds,
-            limit = 60
-        )
-        if (narrow.size >= 15) narrow else contentRepo.getPuzzles(
-            motif = selectedMotif,
-            minRating = 400,
-            maxRating = 2600,
-            targetRating = initialTargetRating,
-            excludeIds = solvedSessionIds,
-            limit = 60
-        )
+    val mode = "tactics/$selectedMotif"
+    val visited = remember(mode) { mutableSetOf<String>() }
+    fun nextPuzzle(): StudySession {
+        val seen = journalRepo.practiceHistory().keys.mapNotNull { if (it.startsWith("puzzle/")) it.removePrefix("puzzle/") else null }.toSet()
+        fun pick(exclude: Set<String>) = contentRepo.getPuzzles(selectedMotif, targetRating = stats.puzzleRating,
+            excludeIds = exclude, limit = 1).firstOrNull()
+        val p = pick(seen + visited) ?: pick(visited) ?: run { visited.clear(); pick(emptySet()) }
+        return StudySession(java.time.LocalDate.now().toEpochDay(), listOfNotNull(p?.let { StudyPlanner.puzzleCard(it) }))
     }
-    var puzzleIndex by remember(selectedMotif) { mutableIntStateOf(0) }
-    val puzzle: PuzzleContent? = puzzles.getOrNull(puzzleIndex)
-
-    var position by remember(puzzle?.id) {
-        mutableStateOf(
-            puzzle?.let { Position.fromFen(it.fen).getOrDefault(Position.INITIAL) } ?: Position.INITIAL
-        )
-    }
-    var moveStepIndex by remember(puzzle?.id) { mutableIntStateOf(0) }
-    var lastMove by remember(puzzle?.id) { mutableStateOf<Pair<Square, Square>?>(null) }
-    var statusText by remember(puzzle?.id) { mutableStateOf("Find the best move") }
-    var solved by remember(puzzle?.id) { mutableStateOf(false) }
-    var failedOnce by remember(puzzle?.id) { mutableStateOf(false) }
-    var showHint by remember(puzzle?.id) { mutableStateOf(false) }
-    var waitingForOpponent by remember(puzzle?.id) { mutableStateOf(true) }
-
-    // Lichess puzzles start with move 0 as opponent's setup move, and subsequent even steps are forced opponent replies.
-    // Driving both setup and forced replies via LaunchedEffect guarantees clean cancellation on Skip or Motif change.
-    LaunchedEffect(puzzle?.id, moveStepIndex) {
-        val p = puzzle ?: return@LaunchedEffect
-        if (moveStepIndex == 0) {
-            waitingForOpponent = true
-            val startPos = Position.fromFen(p.fen).getOrNull() ?: return@LaunchedEffect
-            position = startPos
-            solved = false
-            failedOnce = false
-            showHint = false
-            val setupMove = startPos.findLegalUciMove(p.movesUci.first())
-            if (setupMove != null) {
-                delay(280)
-                position = startPos.makeMove(setupMove)
-                lastMove = setupMove.from to setupMove.to
-                moveStepIndex = 1
-                waitingForOpponent = false
-                val sideName = if (position.sideToMove == com.chessme.core.chess.Color.WHITE) "White" else "Black"
-                statusText = "$sideName to move · ${p.primaryMotif} (${p.rating})"
-            }
-        } else if (!solved && moveStepIndex % 2 == 0 && moveStepIndex < p.movesUci.size) {
-            waitingForOpponent = true
-            delay(260)
-            val oppUci = p.movesUci[moveStepIndex]
-            val oppMove = position.findLegalUciMove(oppUci)
-            if (oppMove != null) {
-                position = position.makeMove(oppMove)
-                lastMove = oppMove.from to oppMove.to
-                moveStepIndex++
-                statusText = "Keep calculating — find the follow-up"
-            }
-            waitingForOpponent = false
-        }
-    }
-
-    val playerSide = remember(puzzle?.id) {
-        val startPos = puzzle?.let { Position.fromFen(it.fen).getOrNull() }
-        startPos?.sideToMove?.opposite ?: com.chessme.core.chess.Color.WHITE
-    }
-
-    val hintArrows = remember(showHint, puzzle?.id, moveStepIndex, position) {
-        if (!showHint || puzzle == null || moveStepIndex >= puzzle.movesUci.size) emptyList()
-        else {
-            val m = position.findLegalUciMove(puzzle.movesUci[moveStepIndex])
-            if (m != null) listOf(BoardArrow(m.from.index, m.to.index, ArrowKind.CANDIDATE)) else emptyList()
-        }
-    }
+    var session by remember(mode) { mutableStateOf(journalRepo.loadSession(mode) ?: nextPuzzle()) }
+    val card = session.current
+    val browser = LocalUriHandler.current
+    var unavailable by remember(card?.id) { mutableStateOf(false) }
+    LaunchedEffect(mode) { journalRepo.saveSession(mode, session) }
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .chessSessionWidth()
             .background(palette.pageBackground)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = ChessMeSpacing.page)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ChessMeIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onBack
-                )
-                Text(
-                    "Offline puzzles",
-                    style = ChessMeTypography.headlineMedium,
-                    color = palette.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = "Elo ${stats.puzzleRating} · ${stats.puzzleStreak} streak",
-                style = ChessMeTypography.monoSmall,
-                color = palette.accent,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        ChessMeScreenHeader("Offline puzzles", onBack)
+        Text(
+            "Rating ${stats.puzzleRating} · ${stats.puzzleStreak} streak",
+            style = ChessMeTypography.bodySmall, color = palette.secondaryText
+        )
 
         LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().selectableGroup().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(motifs) { motif ->
                 val active = motif == selectedMotif
@@ -1179,12 +963,13 @@ fun PuzzleTrainerScreen(
                     modifier = Modifier
                         .clip(ChessMeRadii.control)
                         .background(if (active) palette.accentSoft else palette.cardSurface)
-                        .border(1.dp, if (active) palette.accent else palette.hairline, ChessMeRadii.control)
-                        .clickable { selectedMotif = motif }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .selectable(selected = active, role = Role.Tab) { selectedMotif = motif }
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = motif,
+                        text = if (motif == "All") "Mixed" else motif,
                         style = ChessMeTypography.bodySmall,
                         color = if (active) palette.accent else palette.secondaryText,
                         maxLines = 1,
@@ -1195,88 +980,30 @@ fun PuzzleTrainerScreen(
             }
         }
 
-        if (puzzle != null) {
-            ChessBoard(
-                position = position,
-                flipped = playerSide == com.chessme.core.chess.Color.BLACK,
-                interactive = !solved && !waitingForOpponent && moveStepIndex >= 1,
-                allowedSide = playerSide,
-                pieceSet = preferences.pieceSet,
-                hatchedDarkSquares = preferences.hatchedDarkSquares,
-                coordinatesMode = preferences.coordinatesMode,
-                lastMove = lastMove,
-                arrows = hintArrows,
-                moveConfirmation = preferences.moveConfirmation,
-                onMoveAttempt = { move ->
-                    if (waitingForOpponent || solved) return@ChessBoard
-                    val expected = puzzle.movesUci.getOrNull(moveStepIndex) ?: return@ChessBoard
-                    val afterUser = position.makeMove(move)
-                    val isImmediateMate = afterUser.isInCheck(afterUser.sideToMove) && afterUser.legalMoves().isEmpty()
-                    if (move.toUci() == expected || isImmediateMate) {
-                        position = afterUser
-                        lastMove = move.from to move.to
-                        showHint = false
-                        moveStepIndex++
-                        feedback.play(BoardSoundEvent.MOVE, preferences.soundEnabled, preferences.hapticsEnabled)
-
-                        if (isImmediateMate || moveStepIndex >= puzzle.movesUci.size) {
-                            solved = true
-                            solvedSessionIds = solvedSessionIds + puzzle.id
-                            val delta = if (!failedOnce) {
-                                journalRepo.recordPuzzleResult(puzzle.rating, solved = true)
-                            } else 0
-                            val deltaStr = if (delta >= 0) "+$delta" else "$delta"
-                            statusText = "Solved cleanly · $deltaStr Elo"
-                            feedback.play(BoardSoundEvent.GAME_OVER, preferences.soundEnabled, preferences.hapticsEnabled)
-                        } else {
-                            waitingForOpponent = true
-                        }
-                    } else {
-                        feedback.play(BoardSoundEvent.ERROR, preferences.soundEnabled, preferences.hapticsEnabled)
-                        if (!failedOnce) {
-                            failedOnce = true
-                            journalRepo.recordPuzzleResult(puzzle.rating, solved = false)
-                        }
-                        statusText = "Not the strongest reply. Look for checks, captures, and threats."
+        if (card != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(ChessMeSpacing.gap), modifier = Modifier.padding(bottom = 24.dp)) {
+                Text("Puzzle ${card.id.substringAfter('/')} · ${card.rating}", style = ChessMeTypography.monoSmall, color = palette.secondaryText)
+                PracticeBoard(session, preferences, feedback) { next ->
+                    if (session.help == 0 && next.error.isNotEmpty()) {
+                        journalRepo.recordPuzzleResult(card.rating ?: stats.puzzleRating, solved = false)
                     }
+                    journalRepo.saveSession(mode, next)
+                    session = next
                 }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-            HairlineCard {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(puzzle.primaryMotif, style = ChessMeTypography.titleMedium, color = palette.primaryText)
-                        Text("#${puzzle.id} · ${puzzle.rating}", style = ChessMeTypography.monoSmall, color = palette.mutedText)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(statusText, style = ChessMeTypography.bodyMedium, color = palette.secondaryText)
+                val advance: () -> Unit = {
+                    visited.add(card.id.substringAfter('/'))
+                    session = nextPuzzle()
+                    journalRepo.saveSession(mode, session)
+                }
+                if (session.solved) ChessMePrimaryButton("Next puzzle", advance)
+                else ChessMeTextButton("Skip puzzle", advance)
+                val url = card.gameUrl
+                if (session.solved && url != null && url.matches(Regex("https://lichess[.]org/game/[A-Za-z0-9]{8}(/(white|black))?#[0-9]+"))) {
+                    ChessMeSecondaryButton("Original game on Lichess ↗", { unavailable = runCatching { browser.openUri(url) }.isFailure })
+                    if (unavailable) Text("A browser is needed to open the game.", color = palette.secondaryText)
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ChessMeSecondaryButton(
-                    text = "Hint",
-                    leadingIcon = Icons.Outlined.Lightbulb,
-                    onClick = { showHint = true },
-                    modifier = Modifier.weight(1f).height(46.dp)
-                )
-                ChessMePrimaryButton(
-                    text = if (solved) "Next puzzle →" else "Skip puzzle",
-                    onClick = { puzzleIndex = (puzzleIndex + 1) % puzzles.size },
-                    modifier = Modifier.weight(1.6f)
-                )
-            }
-        }
+        } else Text("No puzzles for this theme. Choose Mixed.", color = palette.primaryText)
     }
 }
 
